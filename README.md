@@ -56,48 +56,73 @@ CHAINTRACE is built around those four questions. The product is not "more findin
 
 ## Quick start
 
-Requirements: **Python 3.12+** and **Node.js 20+** (only needed to build the UI).
+Requirements: **Python 3.12+**, plus **Node.js 20+** the first time so the interface can be
+built (both start scripts do that step for you; `dist/` is a build artifact, not committed).
 
 ### Windows — one click
 
-```bat
-start.bat
-```
+1. Double-click **`start.bat`** in the project folder.
+2. A console window appears and a second **CHAINTRACE server** window opens:
+   - first run creates `backend\.venv`, installs dependencies, builds the UI (~2 min);
+   - every later run is ready in about **3 seconds**.
+3. Your browser opens **<http://127.0.0.1:8000>** automatically once the server answers.
+4. **To stop it:** close the *CHAINTRACE server* window (or press `Ctrl+C` in it).
 
-It creates `backend\.venv`, installs Python dependencies, builds the frontend once, then opens <http://127.0.0.1:8000>.
+Running `start.bat` again while it is already running just reopens the browser.
+
+### macOS / Linux — one command
+
+```bash
+./start.sh
+```
 
 ### Manual (any OS)
 
+No virtualenv activation needed — call the interpreter directly:
+
 ```bash
-# 1. backend
 cd backend
 python -m venv .venv
-.venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
-
-# 2. frontend build (served by the backend, single URL)
-cd ../frontend
-npm install
-npm run build
-
-# 3. run
-cd ../backend
-python -m uvicorn app.main:app --reload --port 8000
+.venv/Scripts/python -m pip install -r requirements.txt   # macOS/Linux: .venv/bin/python
+cd ../frontend && npm install && npm run build && cd ../backend
+.venv/Scripts/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
 Open **http://127.0.0.1:8000** — API docs at **/api/docs**.
 
-### Two-terminal development
+### Two-terminal development (hot reload)
 
 ```bash
-# terminal 1 — API with reload
-cd backend && python -m uvicorn app.main:app --reload --port 8000
+# terminal 1 — API, reloads on save
+cd backend && .venv/Scripts/python -m uvicorn app.main:app --reload --port 8000
 
-# terminal 2 — Vite dev server with hot reload (proxies /api to :8000)
+# terminal 2 — Vite dev server, reloads the UI on save (proxies /api to :8000)
 cd frontend && npm run dev
 ```
 
-Vite serves on <http://127.0.0.1:5173> and proxies `/api`, so there is no CORS configuration and no second origin to remember.
+Vite serves on <http://127.0.0.1:5173>; there is no CORS configuration and no second
+origin to remember. Use the Vite URL while editing UI, `:8000` when showing the product.
+
+### If something goes wrong
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| `This site can't be reached` | Browser opened before the server finished | Wait 3–5 s and refresh |
+| `[Errno 10048] address already in use` | Port 8000 taken (often a previous run) | Close the old *CHAINTRACE server* window, or start on another port: add `--port 8001` |
+| `Python 3.12+ was not found` | Python not on PATH | Reinstall from python.org with *Add python.exe to PATH* ticked |
+| `Node.js 20+ was not found` | Node missing or a stale terminal | Install the LTS from nodejs.org, then open a **new** window |
+| `npm` is not recognised | Same stale PATH | `start.bat` falls back to `C:\Program Files\nodejs`; otherwise reopen the terminal |
+| PowerShell blocks activation | Execution policy | Skip activation and use `.venv\Scripts\python` directly (as above) |
+| UI looks unstyled after an update | Stale cached bundle | `Ctrl+F5`; rebuild with `cd frontend && npm run build` |
+| Numbers differ from the screenshots | Live OSV data changes daily | Expected — that is the point of a live scanner |
+| Demo scans missing / "snapshot" warning | No internet on first run | Scans still run from the bundled snapshot; the UI shows its date |
+
+### Where your data lives
+
+- SQLite database: `backend/chaintrace.db` (delete it to reset all scans; demo scans are
+  re-seeded on the next start).
+- Nothing else is written outside the project folder; `.venv`, `node_modules`, `dist` and
+  the database are all git-ignored.
 
 ### Try it in 15 seconds
 

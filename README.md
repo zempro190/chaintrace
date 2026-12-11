@@ -33,6 +33,7 @@ CHAINTRACE is built around those four questions. The product is not "more findin
 | --- | --- |
 | **Dependency parsing** | `package-lock.json` (v1/v2/v3), `package.json`, `requirements.txt` — direct, dev and transitive packages with real graph edges |
 | **Advisory correlation** | Exact-version queries against the OSV API, with a 24-hour cache and a dated offline snapshot fallback |
+| **Malicious packages** | OSV `MAL-*` records are reported as **critical**: they publish no CVSS, and "this release is malware" outranks any score |
 | **Explainable risk** | 0–100 priority score built from five named, printable factors (see below) |
 | **Dependency graph** | Radial layout by depth, fan-in aware, click a node for its advisories, table view for accessibility |
 | **Blast radius** | Shortest path from your project to the vulnerable version, plus how many packages depend on it |
@@ -127,6 +128,21 @@ priority score + blast radius + dependency path
 ```
 
 Everything a scan shows is stored with the scan, so a report always reproduces the exact result it came from.
+
+### Data freshness and coverage
+
+- **Every scan queries OSV live.** Queries are not cached, so an advisory published an
+  hour ago is found by the next scan; only advisory *detail payloads* are cached (24 h) to
+  keep repeat scans fast. Each scan records `source` (`live` / `cache` / `snapshot`) and
+  the fetch timestamp, and the UI shows both.
+- **Same-day detection, verified.** A scan on 2026-12-11 found `GHSA-h8xp-g5cq-35xw`
+  (braintrust, npm) and `GHSA-8q4p-mhxr-fq83` (@tinyhttp/res, npm), both published the
+  same day, with correct fixed versions; three same-day `bracex` (PyPI) advisories were
+  found on the Python path too.
+- **What OSV covers:** GitHub Security Advisories, PyPA, npm, RustSec, Go, OSS-Fuzz,
+  Debian/Ubuntu/Alpine, and the malicious-package feed (`MAL-*`). That is the same
+  dataset the major commercial scanners correlate against — but it is *open-source*
+  advisories only, and an advisory that no upstream publishes cannot be invented.
 
 ---
 
@@ -256,6 +272,13 @@ Honest list, not a wish list:
 - Range-only matches (`^4.17.0`, `>=2.0`) carry lower confidence by design.
 - Severity depends on the advisory publishing a CVSS v3 vector; otherwise the source label is used.
 - `what-if` assumes no other package pins a different version.
+- Advisory details are cached for 24 h, so a record *modified* by upstream (for example a
+  widened affected range) can lag by up to a day; brand-new advisories are never delayed.
+- No reachability analysis: a finding means the vulnerable version is installed, not that
+  the vulnerable code path is called.
+- Python `requirements.txt` is flat, so transitive packages are not checked.
+- Offline snapshot fallback contains only the packages it was built from; when it is used,
+  the UI says so and shows its date.
 - No accounts yet — one browser session owns its scans.
 - No background jobs: scans run in the request and are capped by time and size.
 

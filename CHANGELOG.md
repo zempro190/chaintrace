@@ -9,6 +9,10 @@ First complete release.
 
 ### Added
 
+- **Malicious-package detection**: OSV `MAL-*` records are surfaced as critical even
+  though they carry no CVSS score, with a drawer warning and an explicit affected-range
+  label ("exact version(s) listed in the record").
+
 - **Parsers** for `package-lock.json` (v1/v2/v3), `package.json` and `requirements.txt`,
   with direct/transitive/dev classification, depth by BFS and deduplicated edges.
 - **OSV correlation**: batched queries, 12-way detail fetch, 24-hour cache, dated offline

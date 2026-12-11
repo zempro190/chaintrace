@@ -50,6 +50,7 @@ class Hit:
     modified: str | None = None
     url: str | None = None
     confidence: float = 0.9
+    malicious: bool = False
 
 
 @dataclass
@@ -174,6 +175,13 @@ def _build_hit(payload: dict, component: ParsedComponent, version_known: bool) -
     ranges = [item for item in entry.get("ranges") or [] if isinstance(item, dict)]
     label, score, vector = _severity(payload)
     advisory_id = str(payload.get("id") or "UNKNOWN")
+
+    # Malicious-package records (OSV `MAL-*`) carry no CVSS by design: the finding is
+    # "this release is malware", which outranks any severity number.
+    summary = str(payload.get("summary") or "Unspecified advisory")[:300]
+    malicious = advisory_id.upper().startswith("MAL-") or "malicious code" in summary.lower()
+    if malicious:
+        label, score, vector = "critical", None, None
     references = payload.get("references") or []
     url = None
     for reference in references:
@@ -186,20 +194,25 @@ def _build_hit(payload: dict, component: ParsedComponent, version_known: bool) -
     if version_known and component.version_source == "manifest":
         confidence = 0.8
 
+    affected_range = _range_text(ranges)
+    if affected_range is None and entry.get("versions"):
+        affected_range = "Exact version(s) listed in the record"
+
     return Hit(
         advisory_id=advisory_id,
-        summary=str(payload.get("summary") or "Unspecified advisory")[:300],
+        summary=summary,
         detail_snippet=_snippet(str(payload.get("details") or "")),
         severity_label=label,
         cvss_score=score,
         cvss_vector=vector,
         aliases=[str(alias) for alias in payload.get("aliases") or [] if isinstance(alias, str)][:8],
-        affected_range=_range_text(ranges),
+        affected_range=affected_range,
         fixed_version=_fixed_version(ranges, component.version),
         published=str(payload.get("published") or "")[:19] or None,
         modified=str(payload.get("modified") or "")[:19] or None,
         url=str(url)[:300],
         confidence=confidence,
+        malicious=malicious,
     )
 
 

@@ -284,7 +284,10 @@ export function ScanDetail() {
                           <span className="truncate" style={{ color: "var(--text-dim)" }}>
                             {finding.summary}
                           </span>
-                          <small className="mono">{finding.advisory_id}</small>
+                          <small className="mono">
+                            {finding.advisory_id}
+                            {finding.malicious ? <em className="tag" style={{ color: "var(--critical)", fontStyle: "normal", marginLeft: 6 }}>malicious</em> : null}
+                          </small>
                         </div>
                       </td>
                       <td className="mono">{finding.risk_score.toFixed(1)}</td>
@@ -448,6 +451,13 @@ function FindingDrawer({
       }
     >
       <div className="drawer-section">
+        {finding.malicious ? (
+          <Notice tone="warn">
+            This release is registered as a <strong>malicious package</strong> (OSV record {finding.advisory_id}).
+            No CVSS score is published for these records, so it is scored as critical: remove or replace the
+            package rather than waiting for a patch.
+          </Notice>
+        ) : null}
         <h4>Evidence</h4>
         <dl className="kv">
           <div className="kv__row">

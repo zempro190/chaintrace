@@ -88,3 +88,22 @@ def test_project_risk_uses_worst_finding_and_compounds() -> None:
     assert project_risk([50.0]) == 50.0
     assert project_risk([50.0, 40.0, 30.0]) > 50.0
     assert project_risk([100.0] * 20) <= 100.0
+
+
+def test_malicious_record_scores_critical_without_cvss() -> None:
+    # OSV `MAL-*` records publish no CVSS; treating them as unknown would bury malware.
+    malicious = _hit(
+        advisory_id="MAL-2024-11482",
+        summary="Malicious code in updkernels (npm)",
+        severity_label="critical",
+        cvss_score=None,
+        cvss_vector=None,
+        fixed_version=None,
+        confidence=1.0,
+        malicious=True,
+    )
+    assessment = assess(malicious, _component(), dependents=0, top_level_reach=False)
+    severity = next(f for f in assessment.factors if f["key"] == "severity")
+    assert severity["points"] == 52.2
+    assert "Malicious" in severity["reason"]
+    assert assessment.band == "critical"

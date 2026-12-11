@@ -47,7 +47,16 @@ def _band(score: float) -> str:
 
 
 def assess(hit: Hit, component: ParsedComponent, dependents: int, top_level_reach: bool) -> Assessment:
-    severity_score = hit.cvss_score if hit.cvss_score is not None else _FALLBACK_SCORE.get(hit.severity_label, 4.5)
+    if hit.malicious:
+        # OSV publishes no CVSS for `MAL-*` records; the finding itself is the risk.
+        severity_score = 9.5
+        severity_reason = "Malicious package release: OSV publishes no CVSS score, so it is scored as critical."
+    elif hit.cvss_score is not None:
+        severity_score = hit.cvss_score
+        severity_reason = f"CVSS {severity_score:.1f} ({hit.severity_label}) from vector {hit.cvss_vector}"
+    else:
+        severity_score = _FALLBACK_SCORE.get(hit.severity_label, 4.5)
+        severity_reason = f"CVSS {severity_score:.1f} ({hit.severity_label}) from the advisory's declared severity"
     severity_points = round(severity_score * 5.5, 1)
 
     if component.scope == "dev":
@@ -80,10 +89,7 @@ def assess(hit: Hit, component: ParsedComponent, dependents: int, top_level_reac
             "key": "severity",
             "label": "Advisory severity",
             "points": severity_points,
-            "reason": (
-                f"CVSS {severity_score:.1f} ({hit.severity_label})"
-                + (f" from vector {hit.cvss_vector}" if hit.cvss_vector else " from the advisory's declared severity")
-            ),
+            "reason": severity_reason,
         },
         {"key": "role", "label": "Dependency role", "points": role_points, "reason": role_reason},
         {"key": "blast", "label": "Blast radius", "points": blast_points, "reason": blast_reason},

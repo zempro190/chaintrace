@@ -185,6 +185,7 @@ def _finding_dto(finding: Finding, component: Component | None) -> dict:
         "ecosystem": component.ecosystem if component else None,
         "scope": component.scope if component else "unknown",
         "advisory_id": finding.advisory_id,
+        "malicious": finding.advisory_id.upper().startswith("MAL-"),
         "aliases": finding.aliases or [],
         "summary": finding.summary,
         "detail_snippet": finding.detail_snippet,

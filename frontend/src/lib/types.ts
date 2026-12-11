@@ -18,6 +18,7 @@ export type Finding = {
   aliases: string[];
   summary: string;
   detail_snippet: string;
+  malicious: boolean;
   severity_label: Severity;
   cvss_score: number | null;
   cvss_vector: string | null;

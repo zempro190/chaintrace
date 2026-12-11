@@ -1,0 +1,11 @@
+# Data pipeline shipped in 2021 — kept as a fixture so results are reproducible.
+django==3.2.0
+requests==2.19.0
+pyyaml==5.3.1
+flask==1.1.1
+jinja2==2.11.2
+cryptography==3.3.1
+urllib3==1.24.1
+pillow==8.1.0
+numpy==1.19.0
+setuptools==44.0.0

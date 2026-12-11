@@ -1,0 +1,11 @@
+{
+  "name": "acme-web",
+  "description": "A small npm app pinned to 2021-era versions — realistic transitive risk, including packages the project never imported directly.",
+  "ecosystem": "npm",
+  "filename": "package-lock.json",
+  "highlights": [
+    "Critical advisories in transitive packages (y18n, minimist)",
+    "Direct dependencies with published fixes (lodash, axios, node-fetch)",
+    "A deep path express → accepts → mime-types shows blast radius"
+  ]
+}

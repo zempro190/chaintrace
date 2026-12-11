@@ -1,0 +1,302 @@
+# CHAINTRACE
+
+**Explainable software supply-chain risk intelligence.**
+
+CHAINTRACE reads your lockfile, correlates exact versions with OSV advisories, maps how far each problem travels through your dependency tree, and shows the evidence behind every score — before it recommends a fix.
+
+[![CI](https://github.com/YOUR-USERNAME/chaintrace/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR-USERNAME/chaintrace/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/python-3.12%2B-3776AB)
+![React](https://img.shields.io/badge/react-19-61DAFB)
+![Tests](https://img.shields.io/badge/tests-63%20passing-35e3c2)
+![License](https://img.shields.io/badge/license-MIT-35e3c2)
+
+![CHAINTRACE overview](docs/screenshots/02-overview.png)
+
+---
+
+## Why this exists
+
+Every modern project ships a tree of third-party packages. A scanner that prints 300 CVE rows is not useful — you still have to answer four questions yourself:
+
+1. **Is this really my version?** (lockfile exact, or just a declared range?)
+2. **How bad is it *here*?** (severity, but also direct vs transitive, dev vs production)
+3. **Where does the risk travel?** (which top-level package pulls it in)
+4. **What is the safe next step?** (is there a fix, and does upgrading actually help?)
+
+CHAINTRACE is built around those four questions. The product is not "more findings"; it is **findings you can defend in a review**.
+
+---
+
+## What it does
+
+| Capability | Detail |
+| --- | --- |
+| **Dependency parsing** | `package-lock.json` (v1/v2/v3), `package.json`, `requirements.txt` — direct, dev and transitive packages with real graph edges |
+| **Advisory correlation** | Exact-version queries against the OSV API, with a 24-hour cache and a dated offline snapshot fallback |
+| **Explainable risk** | 0–100 priority score built from five named, printable factors (see below) |
+| **Dependency graph** | Radial layout by depth, fan-in aware, click a node for its advisories, table view for accessibility |
+| **Blast radius** | Shortest path from your project to the vulnerable version, plus how many packages depend on it |
+| **CycloneDX SBOM** | CycloneDX 1.5 export with internal validation of every `bom-ref` and dependency target |
+| **Reports** | Self-contained HTML report and JSON export with scope, data source, timestamps and limitations |
+| **What-if upgrades** | Simulate a target version and see resolved / remaining / newly introduced advisories |
+| **SELF-GUARD** | The app audits its own dependencies, secrets, configuration, test run and CI pipeline — with evidence |
+
+### Screens
+
+| Evidence panel | Dependency graph |
+| --- | --- |
+| ![Findings and evidence](docs/screenshots/03-findings-evidence.png) | ![Dependency graph](docs/screenshots/04-dependency-graph.png) |
+
+| Landing | SELF-GUARD |
+| --- | --- |
+| ![Landing page](docs/screenshots/01-landing.png) | ![SELF-GUARD](docs/screenshots/05-selfguard.png) |
+
+---
+
+## Quick start
+
+Requirements: **Python 3.12+** and **Node.js 20+** (only needed to build the UI).
+
+### Windows — one click
+
+```bat
+start.bat
+```
+
+It creates `backend\.venv`, installs Python dependencies, builds the frontend once, then opens <http://127.0.0.1:8000>.
+
+### Manual (any OS)
+
+```bash
+# 1. backend
+cd backend
+python -m venv .venv
+.venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+
+# 2. frontend build (served by the backend, single URL)
+cd ../frontend
+npm install
+npm run build
+
+# 3. run
+cd ../backend
+python -m uvicorn app.main:app --reload --port 8000
+```
+
+Open **http://127.0.0.1:8000** — API docs at **/api/docs**.
+
+### Two-terminal development
+
+```bash
+# terminal 1 — API with reload
+cd backend && python -m uvicorn app.main:app --reload --port 8000
+
+# terminal 2 — Vite dev server with hot reload (proxies /api to :8000)
+cd frontend && npm run dev
+```
+
+Vite serves on <http://127.0.0.1:5173> and proxies `/api`, so there is no CORS configuration and no second origin to remember.
+
+### Try it in 15 seconds
+
+1. Open **New scan**.
+2. Click the **acme-web** sample (real 2021 npm lockfile, 22 packages).
+3. Open any finding → read the five risk factors, the dependency path and the fixed version.
+4. Switch to **Dependency graph**, click a red node, then toggle **What-if** and simulate the suggested upgrade.
+
+---
+
+## How a scan works
+
+```
+manifest/lockfile
+      │  parsers.py  (data only — nothing is executed)
+      ▼
+dependency tree + edges + depth + declared ranges
+      │  advisories.py  (OSV querybatch → advisory details → cache)
+      ▼
+matching advisories per component (exact or range-based, with confidence)
+      │  risk.py + graphutil.py
+      ▼
+priority score + blast radius + dependency path
+      │
+      ├── findings table + evidence drawer
+      ├── CycloneDX SBOM + HTML/JSON report
+      └── what-if simulator
+```
+
+Everything a scan shows is stored with the scan, so a report always reproduces the exact result it came from.
+
+---
+
+## The risk score
+
+```
+raw   = severity + dependency_role + blast_radius + fix_gap
+score = min(100, raw × confidence_multiplier)
+```
+
+| Factor | Points | Why |
+| --- | --- | --- |
+| Advisory severity | 0 – 55 | CVSS v3 base score (computed locally from the vector) × 5.5 |
+| Dependency role | 6 – 16 | Direct dependencies weigh more than transitive or dev-only ones |
+| Blast radius | 0 – 14 | How many packages depend on it, and whether a top-level path reaches it |
+| Fix availability | 0 – 9 | No published fix increases priority; an available upgrade lowers it |
+| Evidence multiplier | × 0.55 – 1.0 | Exact lockfile version scores full; a declared range is discounted |
+
+Individual *advisory* severity and the *priority* score are deliberately separate: severity comes from the vendor's CVSS vector, priority is what CHAINTRACE recommends you look at first. Both are displayed, neither replaces the other.
+
+---
+
+## Supported inputs and limits
+
+| Input | Ecosystem | Evidence quality |
+| --- | --- | --- |
+| `package-lock.json` / `npm-shrinkwrap.json` | npm | Exact versions + full transitive tree |
+| `package.json` | npm | Declared ranges only — lower confidence |
+| `requirements.txt` | PyPI | Pinned versions exact; ranges lower confidence; flat list |
+
+Defaults (all environment-overridable): 1 MB upload, 4,000 components, 12 scans/minute, 120 scans/hour, 3 concurrent scans.
+
+**Not supported yet:** ZIP uploads, repository URLs, Poetry/pnpm/yarn, Maven/Go/Cargo, transitive Python resolution.
+
+---
+
+## Security model
+
+CHAINTRACE receives untrusted files, so it is designed as if they were hostile:
+
+- **Nothing uploaded is executed** — parsed as data only (stdlib JSON + bounded regex, no `eval`, no installs, no imports).
+- **Bounded parsing** — size, line, component and advisory caps on every path.
+- **Session isolation** — scans are scoped to a browser-held session id; reads and exports re-check ownership (object-level authorization tested).
+- **Abuse control** — sliding-window rate limit per client plus a global concurrency gate.
+- **Strict response headers** — CSP, `nosniff`, `DENY` framing, referrer and permissions policies, HSTS behind TLS.
+- **Secrets hygiene** — no keys required at all; `.env` is ignored and SELF-GUARD scans the repo for credential patterns (values are redacted in the UI).
+- **Continuous checks** — CI runs tests, `pip-audit`, `npm audit` and gitleaks on every push.
+
+The honest claim: a clean scan is **evidence, not proof**. See [`docs/SECURITY.md`](docs/SECURITY.md) and the formal [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md).
+
+---
+
+## SELF-GUARD
+
+A security product that does not check itself is a red flag. SELF-GUARD runs real checks against this checkout:
+
+| Check | What it proves |
+| --- | --- |
+| Dependency audit | Parses `backend/requirements.txt` and `frontend/package-lock.json`, correlates them with OSV |
+| Secret scan | Regex scan of the source with redacted evidence lines |
+| Configuration | `.gitignore`, CSP middleware, rate limits, lockfile presence |
+| Test suite | Reads `.test-status.json` written by the last `pytest` run — or says "not run" |
+| CI pipeline | Confirms the workflow exists and lists what it runs |
+
+Statuses are `pass` / `warn` / `fail` / `not run`. A missing test run is never silently green.
+
+---
+
+## Testing
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+63 tests covering parser correctness (including a v1 lockfile and malformed input), CVSS math, risk-score determinism, SBOM validation, authorization between sessions, upload limits, and the SELF-GUARD checks. See [`docs/TESTING.md`](docs/TESTING.md).
+
+---
+
+## API
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/health` | Liveness + version |
+| `GET` | `/api/meta` | Supported inputs, limits, data source |
+| `GET` | `/api/overview` | Dashboard aggregates for the session |
+| `POST` | `/api/scans` | Create a scan (multipart file or JSON `{filename, content}`) |
+| `GET` | `/api/scans` | List scans (session + demo) |
+| `GET` | `/api/scans/{id}` | Full scan: components, findings, graph |
+| `DELETE` | `/api/scans/{id}` | Delete an owned scan |
+| `POST` | `/api/scans/{id}/what-if` | Simulate a version change |
+| `GET` | `/api/scans/{id}/sbom` | CycloneDX 1.5 JSON |
+| `GET` | `/api/scans/{id}/report.json` | Machine-readable report |
+| `GET` | `/api/scans/{id}/report.html` | Printable report |
+| `GET` | `/api/selfguard` | Run or read SELF-GUARD |
+| `GET` | `/api/samples` | Bundled sample projects |
+
+Interactive docs: `/api/docs`.
+
+---
+
+## Deploy
+
+The app is a single service: FastAPI serves the built React bundle, so there is one URL and no CORS.
+
+**Render (free tier)**
+
+1. Push this repository to GitHub.
+2. Render → **New Web Service** → connect the repo.
+3. Settings:
+   - **Root directory:** `backend`
+   - **Build command:** `pip install -r requirements.txt && cd ../frontend && npm install && npm run build && cd ../backend`
+   - **Start command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+   - **Health check path:** `/api/health`
+4. Optional: create a Render PostgreSQL instance and set `CHAINTRACE_DATABASE_URL` to its connection string (SQLAlchemy uses it automatically; SQLite is the default).
+
+Free instances sleep after inactivity — open the URL once before sharing it, or record a 40-second demo video.
+
+---
+
+## Limitations and roadmap
+
+Honest list, not a wish list:
+
+- Python `requirements.txt` is flat: transitive packages are invisible, so the graph is a star for PyPI.
+- Range-only matches (`^4.17.0`, `>=2.0`) carry lower confidence by design.
+- Severity depends on the advisory publishing a CVSS v3 vector; otherwise the source label is used.
+- `what-if` assumes no other package pins a different version.
+- No accounts yet — one browser session owns its scans.
+- No background jobs: scans run in the request and are capped by time and size.
+
+Planned: ZIP/repository intake with worker isolation, scheduled re-scans with advisory diffs, accounts/teams, licence and secret analysis inside scanned projects, more ecosystems.
+
+---
+
+## Project structure
+
+```
+chaintrace/
+├─ backend/
+│  ├─ app/
+│  │  ├─ api.py            # routes, request validation, exports
+│  │  ├─ advisories.py     # OSV client, cache, offline snapshot, matching
+│  │  ├─ cvss.py           # CVSS v3 base score from the vector
+│  │  ├─ parsers.py        # npm + PyPI parsing, graph construction
+│  │  ├─ risk.py           # five-factor explainable scoring
+│  │  ├─ graphutil.py      # paths, fan-in, blast radius
+│  │  ├─ sbom.py           # CycloneDX 1.5 + validator
+│  │  ├─ report.py         # HTML report renderer
+│  │  ├─ selfguard.py      # SELF-GUARD checks
+│  │  ├─ services.py       # scan orchestration + serialisation
+│  │  ├─ middleware.py     # security headers, body limits
+│  │  ├─ ratelimit.py      # sliding window + concurrency gate
+│  │  └─ main.py           # app wiring, SPA serving
+│  ├─ data/osv_snapshot.json
+│  ├─ scripts/build_snapshot.py
+│  ├─ tests/
+│  └─ requirements*.txt
+├─ frontend/
+│  └─ src/                 # React 19 + Vite, custom design system (no UI kit)
+├─ sample-projects/        # harmless fixtures used by the demo and tests
+├─ docs/                   # architecture, threat model, security, testing
+└─ .github/workflows/ci.yml
+```
+
+---
+
+## Licence
+
+MIT — see [`LICENSE`](LICENSE).
+
+**A clean scan is evidence, not proof.** CHAINTRACE reports what its parsers, the OSV dataset and its scoring rules detect at the recorded time.

@@ -1,0 +1,96 @@
+"""CHAINTRACE application entry point.
+
+One process serves the API and the built frontend, which keeps the demo to a
+single URL: no CORS preflights, no separate cold start, nothing to misconfigure.
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from .api import router
+from .config import settings
+from .db import init_db
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s :: %(message)s")
+logger = logging.getLogger("chaintrace")
+
+API_HELP = {
+    "app": settings.app_name,
+    "version": settings.version,
+    "message": "Frontend build not found. Run `npm run build` inside frontend/, or use the Vite dev server.",
+    "api": "/api/health",
+    "docs": "/api/docs",
+}
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    init_db()
+    logger.info("%s %s ready", settings.app_name, settings.version)
+
+    def seed() -> None:
+        try:
+            from .demo import seed_demo_scans
+
+            seed_demo_scans()
+        except Exception as exc:  # demo data must never break boot
+            logger.warning("demo seeding skipped: %s", exc)
+
+    threading.Thread(target=seed, name="demo-seed", daemon=True).start()
+    yield
+
+
+app = FastAPI(
+    title=f"{settings.app_name} API",
+    version=settings.version,
+    description=settings.tagline,
+    docs_url="/api/docs",
+    redoc_url=None,
+    openapi_url="/api/openapi.json",
+    lifespan=lifespan,
+)
+
+# Middleware is applied inside-out: size guard runs first, then headers wrap it.
+from .middleware import BodySizeLimitMiddleware, SecurityHeadersMiddleware  # noqa: E402
+
+app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_text_chars + 1024 * 1024)
+app.include_router(router)
+
+DIST = Path(settings.frontend_dist)
+
+
+def _dist_ready() -> bool:
+    return settings.serve_frontend and (DIST / "index.html").exists()
+
+
+if _dist_ready():
+    assets = DIST / "assets"
+    if assets.exists():
+        app.mount("/assets", StaticFiles(directory=str(assets)), name="assets")
+
+
+@app.get("/{full_path:path}", include_in_schema=False)
+def spa(full_path: str):
+    if full_path.startswith("api/"):
+        return JSONResponse(status_code=404, content={"detail": "Not found."})
+
+    if _dist_ready():
+        candidate = (DIST / full_path).resolve()
+        try:
+            candidate.relative_to(DIST.resolve())
+        except ValueError:
+            candidate = DIST / "index.html"
+        if full_path and candidate.is_file():
+            return FileResponse(candidate)
+        return FileResponse(DIST / "index.html")
+
+    return JSONResponse(content=API_HELP)

@@ -1,0 +1,11 @@
+{
+  "name": "data-pipeline",
+  "description": "A Python service with pinned but outdated versions. Shows exact-version evidence from a requirements file.",
+  "ecosystem": "PyPI",
+  "filename": "requirements.txt",
+  "highlights": [
+    "Pinned versions mean high-confidence matches",
+    "Flat dependency list — documented as a known limitation",
+    "Good first scan: fast, offline-friendly, easy to verify by hand"
+  ]
+}

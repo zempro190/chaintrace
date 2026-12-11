@@ -318,8 +318,17 @@ chaintrace/
 
 ---
 
+## Author
+
+**RANA PRIKESHAT** — designed and built end to end: parsers, risk model, API, interface,
+tests, threat model and deployment.
+
+If you found this useful, a star or a note about what you would break first is welcome.
+
+---
+
 ## Licence
 
-MIT — see [`LICENSE`](LICENSE).
+MIT © 2026 RANA PRIKESHAT — see [`LICENSE`](LICENSE).
 
 **A clean scan is evidence, not proof.** CHAINTRACE reports what its parsers, the OSV dataset and its scoring rules detect at the recorded time.

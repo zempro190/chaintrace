@@ -124,6 +124,22 @@ export function Shell() {
         <main className="content">
           <Outlet />
         </main>
+
+        <footer className="site-foot" aria-label="Colophon">
+          <p className="site-foot__credit">
+            <span className="site-foot__label">Designed &amp; built by</span>
+            <span className="owner-sign">RANA PRIKESHAT</span>
+          </p>
+          <p className="site-foot__meta">
+            <span>CHAINTRACE v1.0.0</span>
+            <span aria-hidden="true">·</span>
+            <span>FastAPI · React · OSV</span>
+            <span aria-hidden="true">·</span>
+            <span>MIT licensed</span>
+            <span aria-hidden="true">·</span>
+            <span>{new Date().getFullYear()}</span>
+          </p>
+        </footer>
       </div>
     </div>
   );

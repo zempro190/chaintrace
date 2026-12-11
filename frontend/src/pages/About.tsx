@@ -220,6 +220,16 @@ export function About() {
               <span>{meta.disclaimer}</span>
             </div>
           </div>
+
+          <div className="mt-24">
+            <div className="row gap-10" style={{ alignItems: "baseline", flexWrap: "wrap" }}>
+              <span className="site-foot__label">Designed &amp; built by</span>
+              <span className="owner-sign">RANA PRIKESHAT</span>
+              <span className="muted" style={{ fontSize: 12 }}>
+                · MIT licensed · {new Date().getFullYear()}
+              </span>
+            </div>
+          </div>
         </>
       ) : null}
     </>

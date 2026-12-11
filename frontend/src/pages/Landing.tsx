@@ -337,8 +337,27 @@ export function LandingPage() {
       </section>
 
       <footer className="landing-foot">
-        <span>CHAINTRACE · defensive supply-chain risk intelligence</span>
-        <span>A clean scan is evidence, not proof of safety.</span>
+        <div className="landing-foot__brand">
+          <strong>CHAINTRACE</strong>
+          <span>Defensive supply-chain risk intelligence.</span>
+          <span className="landing-foot__note">A clean scan is evidence, not proof of safety.</span>
+        </div>
+
+        <nav className="landing-foot__links" aria-label="Footer">
+          <Link to="/app">Workspace</Link>
+          <Link to="/app/scan">New scan</Link>
+          <Link to="/app/selfguard">SELF-GUARD</Link>
+          <Link to="/app/about">About &amp; limits</Link>
+          <a href="/api/docs" target="_blank" rel="noreferrer">API docs</a>
+        </nav>
+
+        <div className="landing-foot__owner">
+          <span className="site-foot__label">Designed &amp; built by</span>
+          <span className="owner-sign">RANA PRIKESHAT</span>
+          <span className="landing-foot__year">
+            MIT licensed · {new Date().getFullYear()}
+          </span>
+        </div>
       </footer>
     </div>
   );

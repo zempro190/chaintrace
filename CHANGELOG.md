@@ -3,6 +3,27 @@
 All notable changes are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
+## [1.2.0] — 2026-12-13
+
+### Added
+
+- **Owner console at `/admin`** — a private, unlinked panel with three jobs: see every scan
+  from every session, curate advisories, and audit the running service.
+- **Authentication without defaults**: scrypt-hashed key (no fallback password), HMAC-signed
+  HttpOnly `SameSite=Strict` session cookie, 5-attempt lockout, `X-ChainTrace-Admin` header
+  required for writes, `401`/`503` instead of "probably fine".
+- **Curated advisory feed** (`CT-…`): add private findings OSV cannot know about, with range
+  specs (`<2.1.0`, `>=1.0,<1.4.2`, `*`), severity, CVSS, fix version and references; merged
+  into scans with the same scoring, fix plans and evidence rules; JSON import/export.
+- **Live security audit**: 16 checks that call the running service and assert the threat
+  model — headers, admin auth, token integrity, header guard, login throttle, cookie flags,
+  session isolation, upload limits, unknown file types, injection attempts, rate limiting,
+  output escaping, transport, repository secrets, dependency audit, key strength.
+- `start.bat` / `start.sh` generate a random admin key once, store it in the git-ignored
+  `.admin-key.txt`, and print the console URL.
+- 23 new tests (105 total) covering auth, throttling, cookie flags, curated CRUD, validation,
+  import/export, curated findings inside a scan, admin inventory, audit output, key hygiene.
+
 ## [1.1.0] — 2026-12-11
 
 ### Added

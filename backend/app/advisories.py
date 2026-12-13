@@ -59,6 +59,7 @@ class LookupMeta:
     fetched_at: str
     advisory_count: int
     degraded_reason: str | None = None
+    curated_count: int = 0
 
 
 def _now_iso() -> str:
@@ -262,6 +263,12 @@ class AdvisoryService:
 
     # -- public ----------------------------------------------------------
     def lookup(self, components: list[ParsedComponent]) -> tuple[dict[str, list[Hit]], LookupMeta]:
+        hits, meta = self._lookup_osv(components)
+        from . import curated
+
+        return curated.merge(self.db, components, hits, meta)
+
+    def _lookup_osv(self, components: list[ParsedComponent]) -> tuple[dict[str, list[Hit]], LookupMeta]:
         if not components:
             return {}, LookupMeta("live", _now_iso(), 0)
 

@@ -55,6 +55,10 @@ def run_scan(
 
     service = AdvisoryService(db)
     hits, meta = service.lookup(parsed.components)
+    if getattr(meta, "curated_count", 0):
+        parsed.warnings.append(
+            f"{meta.curated_count} finding(s) come from owner-curated advisories (CT- prefix), not from OSV."
+        )
 
     name_by_key = {component.key: component.name for component in parsed.components}
     name_by_key[ROOT_KEY] = parsed.root_name

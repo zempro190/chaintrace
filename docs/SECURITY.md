@@ -41,6 +41,27 @@ gitleaks, SELF-GUARD).
 - Uploaded content is parsed in memory and **not** stored; only component names, versions,
   findings and their provenance are persisted so a report can be reproduced.
 
+## Owner console (admin) security
+
+- **No default credentials.** Without `CHAINTRACE_ADMIN_KEY` (or the pre-hashed
+  `CHAINTRACE_ADMIN_KEY_HASH`) the panel is inert: it reports itself unconfigured and the
+  admin API answers `503`. There is no fallback password to guess.
+- **Key at rest.** scrypt (N=16384, r=8, p=1, 32-byte output, per-key salt). Plain keys are
+  hashed once at startup in memory; hosts should inject the hash instead.
+- **Sessions.** Stateless HMAC-SHA256 tokens (`exp`, `iat`, nonce) in an `HttpOnly`,
+  `SameSite=Strict` cookie that gains `Secure` over TLS. No session table to leak.
+- **Brute force.** Five failed attempts per client within ten minutes lock that client for
+  fifteen minutes; comparison is constant-time and the error never distinguishes causes.
+- **CSRF.** `SameSite=Strict` plus a required `X-ChainTrace-Admin: 1` header on writes.
+- **Discovery.** `/admin` is absent from the public navigation, sends `X-Robots-Tag:
+  noindex, nofollow`, and every admin route returns `401` without a valid session.
+- **Least privilege.** The panel reads and curates; it cannot change environment
+  configuration or run arbitrary code.
+
+Residual risk, stated plainly: a single key is a single factor. Whoever holds it — or shell
+access to the host — is the owner. Rotate the key by replacing `.admin-key.txt` (or the
+environment variable) and restarting; existing sessions expire within the configured window.
+
 ## Secrets
 
 The application needs **no API keys**. Configuration is environment-driven and `.env` is

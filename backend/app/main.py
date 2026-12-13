@@ -15,6 +15,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from .admin_api import router as admin_router
 from .api import router
 from .config import settings
 from .db import init_db
@@ -64,6 +65,7 @@ from .middleware import BodySizeLimitMiddleware, SecurityHeadersMiddleware  # no
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_text_chars + 1024 * 1024)
 app.include_router(router)
+app.include_router(admin_router)
 
 DIST = Path(settings.frontend_dist)
 

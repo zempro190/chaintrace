@@ -7,7 +7,7 @@ CHAINTRACE reads your lockfile, correlates exact versions with OSV advisories, m
 [![CI](https://github.com/YOUR-USERNAME/chaintrace/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR-USERNAME/chaintrace/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.12%2B-3776AB)
 ![React](https://img.shields.io/badge/react-19-61DAFB)
-![Tests](https://img.shields.io/badge/tests-82%20passing-35e3c2)
+![Tests](https://img.shields.io/badge/tests-105%20passing-35e3c2)
 ![License](https://img.shields.io/badge/license-MIT-35e3c2)
 
 ![CHAINTRACE overview](docs/screenshots/02-overview.png)
@@ -53,6 +53,10 @@ CHAINTRACE is built around those four questions. The product is not "more findin
 | Landing | SELF-GUARD |
 | --- | --- |
 | ![Landing page](docs/screenshots/01-landing.png) | ![SELF-GUARD](docs/screenshots/05-selfguard.png) |
+
+| Owner console | Live security audit |
+| --- | --- |
+| ![Owner console](docs/screenshots/12-admin-overview.png) | ![Security audit](docs/screenshots/13-admin-audit.png) |
 
 ---
 
@@ -226,6 +230,39 @@ The honest claim: a clean scan is **evidence, not proof**. See [`docs/SECURITY.m
 
 ---
 
+## Owner console
+
+A private panel at **`/admin`**, not linked from the public navigation and marked
+`noindex`. It exists for three jobs:
+
+1. **See everything** — every scan from every session, deletes, counts, the 7-day trend.
+2. **Curate advisories** — add findings OSV will never know about (internal SDK, vendor
+   mail, withdrawn advisory, private fix). They merge into scans as `CT-…` findings with
+   the same scoring, fix plans and evidence rules; import/export keeps them portable.
+3. **Audit the running service** — 16 live checks (headers, admin auth, token integrity,
+   session isolation, upload limits, injection attempts, rate limiting, output escaping,
+   cookie flags, repository secrets, dependency audit), each with evidence.
+
+**It is never open by default.** No key configured → the panel reports *unconfigured* and
+every admin route answers `503`; there is no fallback password.
+
+```bash
+# one-time key (start.bat / start.sh do this for you and save it to .admin-key.txt)
+python -c "import secrets;print(secrets.token_urlsafe(24))"
+CHAINTRACE_ADMIN_KEY="<that value>"   # or CHAINTRACE_ADMIN_KEY_HASH=scrypt$...
+```
+
+| Protection | Detail |
+| --- | --- |
+| Key storage | scrypt (N=16384, r=8, p=1) with per-key salt; plain env keys are hashed at startup, never logged |
+| Session | HMAC-SHA256 signed token, 8 h expiry, HttpOnly, `SameSite=Strict`, `Secure` over TLS |
+| Login throttle | 5 failures per client → 15 minute lockout, constant-time comparison, generic errors |
+| Write guard | state-changing routes also require `X-ChainTrace-Admin: 1` |
+| Exposure | `/admin` is not in the nav, `X-Robots-Tag: noindex`, and the API answers `401` without a session |
+
+Honest boundary: this is **one strong factor**, not immunity. Anyone holding the key (or
+shell access to the host) is the owner. Add passkeys/2FA if you need two factors.
+
 ## SELF-GUARD
 
 A security product that does not check itself is a red flag. SELF-GUARD runs real checks against this checkout:
@@ -250,7 +287,7 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-82 tests covering parser correctness (including a v1 lockfile and malformed input), CVSS math, risk-score determinism, SBOM validation, authorization between sessions, upload limits, and the SELF-GUARD checks. See [`docs/TESTING.md`](docs/TESTING.md).
+105 tests covering parser correctness (including a v1 lockfile and malformed input), CVSS math, risk-score determinism, SBOM validation, authorization between sessions, upload limits, and the SELF-GUARD checks. See [`docs/TESTING.md`](docs/TESTING.md).
 
 ---
 
@@ -270,6 +307,11 @@ python -m pytest -q
 | `GET` | `/api/scans/{id}/report.json` | Machine-readable report |
 | `GET` | `/api/scans/{id}/report.html` | Printable report |
 | `GET` | `/api/selfguard` | Run or read SELF-GUARD |
+| `POST` | `/api/admin/login` | Exchange the admin key for a signed, HttpOnly session |
+| `GET` | `/api/admin/overview` | Owner view: all sessions, counts, curated feed |
+| `GET/POST/PUT/DELETE` | `/api/admin/advisories` | Curated advisory feed (merged into scans) |
+| `GET` | `/api/admin/audit` | Live security audit of the running service |
+| `POST` | `/api/admin/logout` | Clear the admin session |
 | `GET` | `/api/samples` | Bundled sample projects |
 
 Interactive docs: `/api/docs`.

@@ -29,6 +29,19 @@ if [ ! -f frontend/dist/index.html ]; then
   ( cd frontend && npm install --no-fund --no-audit && npm run build )
 fi
 
+if [ -z "${CHAINTRACE_ADMIN_KEY:-}" ]; then
+  if [ -f .admin-key.txt ]; then
+    CHAINTRACE_ADMIN_KEY="$(cat .admin-key.txt)"
+  else
+    CHAINTRACE_ADMIN_KEY="$("$PY" -c 'import secrets;print(secrets.token_urlsafe(24))')"
+    printf '%s' "$CHAINTRACE_ADMIN_KEY" > .admin-key.txt
+  fi
+  export CHAINTRACE_ADMIN_KEY
+fi
+echo
+echo "  Owner console: $URL/admin"
+echo "  Admin key    : $CHAINTRACE_ADMIN_KEY  (saved in .admin-key.txt)"
+
 echo "[3/3] Starting CHAINTRACE on $URL"
 cd backend
 exec .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000

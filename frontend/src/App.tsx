@@ -9,6 +9,7 @@ import { Scans } from "./pages/Scans";
 import { ScanDetail } from "./pages/ScanDetail";
 import { SelfGuard } from "./pages/SelfGuard";
 import { About } from "./pages/About";
+import { AdminPage } from "./pages/Admin";
 
 function ScrollToTop() {
   const location = useLocation();
@@ -57,6 +58,7 @@ export default function App() {
             <Route path="selfguard" element={<SelfGuard />} />
             <Route path="about" element={<About />} />
           </Route>
+          <Route path="/admin" element={<AdminPage />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>

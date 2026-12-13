@@ -19,7 +19,7 @@ if not errorlevel 1 (
 
 REM --- 1. Python environment ----------------------------------------------
 if not exist "%VENV%" (
-  echo [1/3] Creating the Python environment ^(one time, ~1 minute^)...
+  echo [1/4] Creating the Python environment ^(one time, ~1 minute^)...
   py -3 -m venv backend\.venv 2>nul || python -m venv backend\.venv 2>nul
   if not exist "%VENV%" (
     echo.
@@ -40,7 +40,7 @@ if not exist "%VENV%" (
 
 REM --- 2. Interface (only if it was never built) ---------------------------
 if not exist "frontend\dist\index.html" (
-  echo [2/3] Building the interface ^(one time, ~1 minute^)...
+  echo [2/4] Building the interface ^(one time, ~1 minute^)...
   where npm >nul 2>nul
   if errorlevel 1 (
     REM Node installed but this window's PATH is stale (common right after install)
@@ -65,8 +65,26 @@ if not exist "frontend\dist\index.html" (
   popd
 )
 
-REM --- 3. Start the server in its own window -------------------------------
-echo [3/3] Starting CHAINTRACE on %URL%
+REM --- 3. owner console key ------------------------------------------------
+REM A random key is generated once and reused, so /admin is never open by default
+REM and never falls back to a password anyone can guess.
+if defined CHAINTRACE_ADMIN_KEY goto :havekey
+if exist ".admin-key.txt" (
+  set /p CHAINTRACE_ADMIN_KEY=<.admin-key.txt
+  goto :havekey
+)
+for /f "delims=" %%k in ('%VENV% -c "import secrets;print(secrets.token_urlsafe(24))"') do set "CHAINTRACE_ADMIN_KEY=%%k"
+>".admin-key.txt" echo %CHAINTRACE_ADMIN_KEY%
+
+:havekey
+echo.
+echo   Owner console: %URL%/admin
+echo   Admin key    : %CHAINTRACE_ADMIN_KEY%
+echo   (saved in .admin-key.txt - not committed to git)
+echo.
+
+REM --- 4. Start the server in its own window -------------------------------
+echo [4/4] Starting CHAINTRACE on %URL%
 echo        Close the "CHAINTRACE server" window to stop it.
 start "CHAINTRACE server" /d "%~dp0backend" cmd /k ".venv\Scripts\python -m uvicorn app.main:app --host 127.0.0.1 --port 8000"
 

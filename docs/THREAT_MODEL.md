@@ -47,6 +47,18 @@ never imported, evaluated, installed, or used to build a path.
 | 14 | SQL injection | Data loss/leak | SQLAlchemy expressions only, no string-built SQL | — |
 | 15 | Clickjacking / MIME sniffing | UI redress | `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff` | — |
 
+### Admin console threats
+
+| # | Threat | Impact | Control | Residual risk |
+| --- | --- | --- | --- | --- |
+| 16 | Credential guessing against `/api/admin/login` | Owner session stolen | 5 failures → 15 min lockout, constant-time scrypt verify, generic errors | Distributed sources can try slowly; no 2FA yet |
+| 17 | Session token forgery or replay | Admin access | HMAC-SHA256 over the payload with a server-derived secret; 8 h expiry; single-character tampering tested | A stolen cookie is valid until expiry (HttpOnly limits theft to the browser) |
+| 18 | CSRF on admin writes | Silently curated advisories | `SameSite=Strict` + required `X-ChainTrace-Admin` header | — |
+| 19 | Admin key leaked in logs / repo / client bundle | Full admin access | Key lives only in the environment; hashed at rest; never returned by an API; test asserts the key is absent from `/api/admin/settings` | Host-level compromise is out of scope |
+| 20 | Panel discovered and probed | Information disclosure | Routes answer `401` uniformly, `/admin` is unlinked, `noindex`, no error detail leaks | The path is guessable — security rests on the key, not obscurity |
+| 21 | Curated advisory abuse (XSS via summary/details) | Script execution in the owner's browser | React escapes text; CSP `script-src 'self'`; the report renderer escapes the same fields | — |
+| 22 | Curated rule matches too much (`*`) | False findings | Version spec is explicit, visible per finding, and marked `CT-` so it is never confused with a published advisory | Owner judgement |
+
 ## Abuse cases explicitly out of scope
 
 - Analysing private source code: only manifest metadata is read.

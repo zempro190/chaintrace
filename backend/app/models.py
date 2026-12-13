@@ -125,3 +125,29 @@ class SelfCheck(Base):
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, index=True)
     passed = Column(Boolean, nullable=False, default=False)
     results = Column(JSON, nullable=False, default=list)
+
+
+class CustomAdvisory(Base):
+    """Owner-curated advisories, merged into scans alongside OSV.
+
+    Used for internal or not-yet-published issues: "this version of our vendor SDK is
+    affected", a withdrawn advisory, or a fix that exists only in a private registry.
+    """
+
+    __tablename__ = "custom_advisories"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    advisory_id = Column(String(80), nullable=False, unique=True, index=True)
+    package = Column(String(200), nullable=False, index=True)
+    ecosystem = Column(String(20), nullable=False, default="npm")
+    affected = Column(String(200), nullable=False, default="*")
+    fixed_version = Column(String(80), nullable=True)
+    severity = Column(String(16), nullable=False, default="high")
+    cvss_score = Column(Float, nullable=True)
+    summary = Column(Text, nullable=False, default="")
+    details = Column(Text, nullable=False, default="")
+    url = Column(String(300), nullable=True)
+    aliases = Column(JSON, nullable=False, default=list)
+    active = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, index=True)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)

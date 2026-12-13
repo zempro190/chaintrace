@@ -21,6 +21,7 @@ os.environ["CHAINTRACE_SEED_DEMO"] = "0"
 os.environ["CHAINTRACE_SERVE_FRONTEND"] = "0"
 os.environ["CHAINTRACE_SCANS_PER_MINUTE"] = "500"
 os.environ["CHAINTRACE_SCANS_PER_HOUR"] = "500"
+os.environ["CHAINTRACE_ADMIN_KEY"] = "unit-test-admin-key-123456"
 
 
 @pytest.fixture(scope="session")

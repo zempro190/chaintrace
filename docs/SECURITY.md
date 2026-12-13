@@ -50,8 +50,19 @@ gitleaks, SELF-GUARD).
   hashed once at startup in memory; hosts should inject the hash instead.
 - **Sessions.** Stateless HMAC-SHA256 tokens (`exp`, `iat`, nonce) in an `HttpOnly`,
   `SameSite=Strict` cookie that gains `Secure` over TLS. No session table to leak.
+- **Identity.** An owner id plus a password. Both are compared with `hmac.compare_digest`;
+  a wrong id and a wrong password produce the same message, so nothing is learned by
+  probing the form.
 - **Brute force.** Five failed attempts per client within ten minutes lock that client for
   fifteen minutes; comparison is constant-time and the error never distinguishes causes.
+- **One device.** A new sign-in replaces the active session nonce, so an old cookie stops
+  working immediately. `CHAINTRACE_ADMIN_SINGLE_SESSION=0` relaxes this if you need
+  multiple devices.
+- **Address allowlist.** `CHAINTRACE_ADMIN_IPS="203.0.113.10,198.51.100.7"` closes the
+  console to every other address before credentials are checked (`403`). Useful on a public
+  deployment; leave empty to allow any address that holds the credentials. Behind a proxy,
+  `X-Forwarded-For` is trusted because `CHAINTRACE_TRUST_PROXY` defaults to on — set it to
+  `0` if your proxy does not overwrite that header.
 - **CSRF.** `SameSite=Strict` plus a required `X-ChainTrace-Admin: 1` header on writes.
 - **Discovery.** `/admin` is absent from the public navigation, sends `X-Robots-Tag:
   noindex, nofollow`, and every admin route returns `401` without a valid session.

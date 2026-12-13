@@ -69,7 +69,7 @@ def _fake_request(ip: str) -> Request:
     return Request({"type": "http", "method": "POST", "path": "/api/scans", "headers": [], "client": (ip, 1234)})
 
 
-async def run_audit(app) -> dict:
+async def run_audit(app, cookie: str | None = None) -> dict:
     checks: list[dict] = []
     client = await _client(app)
     created: list[tuple[str, str]] = []
@@ -114,7 +114,8 @@ async def run_audit(app) -> dict:
                     f"GET /api/admin/overview without a session returned {anonymous.status_code}.",
                 )
             )
-            tampered = admin_auth.issue_token()[:-2] + ("aa" if not admin_auth.issue_token().endswith("aa") else "bb")
+            live_token = cookie or admin_auth.issue_token(register=False)
+            tampered = live_token[:-2] + ("aa" if not live_token.endswith("aa") else "bb")
             checks.append(
                 _check(
                     "token_integrity",
@@ -125,7 +126,7 @@ async def run_audit(app) -> dict:
             )
             state_header = await client.post(
                 "/api/admin/advisories",
-                headers={"Cookie": f"{admin_auth.COOKIE_NAME}={admin_auth.issue_token()}"},
+                headers={"Cookie": f"{admin_auth.COOKIE_NAME}={live_token}"},
                 json={"package": "audit-probe", "affected": "*"},
             )
             checks.append(
@@ -347,9 +348,9 @@ async def run_audit(app) -> dict:
     }
 
 
-def run_audit_sync(app) -> dict:
+def run_audit_sync(app, cookie: str | None = None) -> dict:
     started = time.perf_counter()
-    result = asyncio.run(run_audit(app))
+    result = asyncio.run(run_audit(app, cookie=cookie))
     result["duration_ms"] = int((time.perf_counter() - started) * 1000)
     return result
 

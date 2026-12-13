@@ -43,6 +43,11 @@ async function adminRequest<T>(path: string, init?: RequestInit): Promise<T> {
 
 export type AdminSession = {
   enabled: boolean;
+  user: string;
+  username_required: boolean;
+  ip_allowed: boolean;
+  allowlist_size: number;
+  single_session: boolean;
   authenticated: boolean;
   expires_at: string | null;
   attempts_left: number;
@@ -145,10 +150,11 @@ export type AdminSettings = {
 
 export const adminApi = {
   session: () => adminRequest<AdminSession>("/session"),
-  login: (key: string) => adminRequest<{ authenticated: boolean; expires_in: number }>("/login", {
-    method: "POST",
-    body: JSON.stringify({ key }),
-  }),
+  login: (username: string, key: string) =>
+    adminRequest<{ authenticated: boolean; user: string; expires_in: number }>("/login", {
+      method: "POST",
+      body: JSON.stringify({ username, key }),
+    }),
   logout: () => adminRequest<{ authenticated: boolean }>("/logout", { method: "POST" }),
   overview: () => adminRequest<AdminOverview>("/overview"),
   scans: (limit = 200) => adminRequest<{ total: number; scans: AdminScanRow[] }>(`/scans?limit=${limit}`),

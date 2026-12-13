@@ -57,6 +57,11 @@ def session_state(request: Request) -> dict:
     state = admin_auth.throttle_state(f"admin:{_client(request)}")
     return {
         "enabled": enabled,
+        "user": settings.admin_user,
+        "username_required": True,
+        "ip_allowed": admin_auth.ip_allowed(_client(request)),
+        "allowlist_size": len(admin_auth.allowed_ips()),
+        "single_session": settings.admin_single_session,
         "authenticated": payload is not None,
         "expires_at": (
             datetime.fromtimestamp(payload["exp"], tz=timezone.utc).isoformat()[:19] if payload else None
@@ -77,13 +82,16 @@ def _client(request: Request) -> str:
 def login(request: Request, response: Response, payload: dict = Body(...)) -> dict:
     if not admin_auth.admin_enabled():
         raise HTTPException(status_code=503, detail="Admin panel is not configured on this server.")
+    if not admin_auth.ip_allowed(_client(request)):
+        raise HTTPException(status_code=403, detail="This address is not allowed to use the console.")
+
     key_id = admin_auth.guard_login(request)
-    provided = str(payload.get("key") or "")
-    encoded = admin_auth.configured_hash() or ""
-    if not provided or not admin_auth.verify_key(provided, encoded):
+    username = str(payload.get("username") or payload.get("user") or "").strip()
+    provided = str(payload.get("key") or payload.get("password") or "")
+    if not admin_auth.credentials_match(username, provided):
         admin_auth.record_failure(key_id)
         state = admin_auth.throttle_state(key_id)
-        detail = "Invalid key."
+        detail = "Wrong username or password."
         if state.locked_for:
             detail = f"Too many attempts. Locked for {state.locked_for // 60 + 1} more minute(s)."
         raise HTTPException(status_code=401, detail=detail)
@@ -91,12 +99,18 @@ def login(request: Request, response: Response, payload: dict = Body(...)) -> di
     admin_auth.clear_failures(key_id)
     token = admin_auth.issue_token()
     admin_auth.set_session_cookie(response, request, token)
-    return {"authenticated": True, "expires_in": settings.admin_session_seconds}
+    return {
+        "authenticated": True,
+        "user": settings.admin_user,
+        "expires_in": settings.admin_session_seconds,
+        "single_session": settings.admin_single_session,
+    }
 
 
 @router.post("/logout")
 def logout(response: Response) -> dict:
     admin_auth.clear_session_cookie(response)
+    admin_auth.clear_sessions()
     return {"authenticated": False}
 
 
@@ -345,7 +359,8 @@ def export_advisories(_: dict = Depends(admin_auth.require_admin)) -> dict:
 
 @router.get("/audit")
 async def audit(request: Request, _: dict = Depends(admin_auth.require_admin)) -> dict:
-    return await selfaudit.run_audit(request.app)
+    cookie = request.cookies.get(admin_auth.COOKIE_NAME)
+    return await selfaudit.run_audit(request.app, cookie=cookie)
 
 
 @router.get("/settings")
@@ -368,6 +383,9 @@ def settings_view(_: dict = Depends(admin_auth.require_admin)) -> dict:
         },
         "security": {
             "admin_enabled": admin_auth.admin_enabled(),
+            "admin_user": settings.admin_user,
+            "single_session": settings.admin_single_session,
+            "ip_allowlist": len(admin_auth.allowed_ips()),
             "session_hours": settings.admin_session_seconds // 3600,
             "cookie": admin_auth.cookie_flags_preview(),
             "admin_header": admin_auth.ADMIN_HEADER,

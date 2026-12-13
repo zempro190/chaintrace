@@ -24,7 +24,7 @@ def _int(name: str, default: int) -> int:
 class Settings:
     app_name: str = "CHAINTRACE"
     tagline: str = "Explainable supply-chain risk intelligence"
-    version: str = "1.2.0"
+    version: str = "1.2.1"
 
     # --- storage -----------------------------------------------------------
     database_url: str = (
@@ -60,10 +60,15 @@ class Settings:
 
     # --- owner-only admin panel -------------------------------------------
     # Either a plain key (hashed in memory at startup) or a pre-hashed scrypt string.
+    admin_user: str = os.getenv("CHAINTRACE_ADMIN_USER", "rana")
     admin_key: str = os.getenv("CHAINTRACE_ADMIN_KEY", "")
     admin_key_hash: str = os.getenv("CHAINTRACE_ADMIN_KEY_HASH", "")
     admin_secret: str = os.getenv("CHAINTRACE_ADMIN_SECRET", "")
     admin_session_seconds: int = _int("CHAINTRACE_ADMIN_SESSION_HOURS", 8) * 3600
+    # Optional allowlist: "1.2.3.4,5.6.7.8". Empty means any IP that has the credentials.
+    admin_ips: str = os.getenv("CHAINTRACE_ADMIN_IPS", "")
+    # Only the newest login stays valid; a second login signs the first device out.
+    admin_single_session: bool = os.getenv("CHAINTRACE_ADMIN_SINGLE_SESSION", "1") == "1"
 
     # --- web ---------------------------------------------------------------
     frontend_dist: Path = Path(os.getenv("CHAINTRACE_FRONTEND_DIST", str(REPO_ROOT / "frontend" / "dist")))

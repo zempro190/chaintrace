@@ -7,7 +7,7 @@ CHAINTRACE reads your lockfile, correlates exact versions with OSV advisories, m
 [![CI](https://github.com/YOUR-USERNAME/chaintrace/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR-USERNAME/chaintrace/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.12%2B-3776AB)
 ![React](https://img.shields.io/badge/react-19-61DAFB)
-![Tests](https://img.shields.io/badge/tests-105%20passing-35e3c2)
+![Tests](https://img.shields.io/badge/tests-109%20passing-35e3c2)
 ![License](https://img.shields.io/badge/license-MIT-35e3c2)
 
 ![CHAINTRACE overview](docs/screenshots/02-overview.png)
@@ -54,7 +54,7 @@ CHAINTRACE is built around those four questions. The product is not "more findin
 | --- | --- |
 | ![Landing page](docs/screenshots/01-landing.png) | ![SELF-GUARD](docs/screenshots/05-selfguard.png) |
 
-| Owner console | Live security audit |
+| Owner console | Security audit |
 | --- | --- |
 | ![Owner console](docs/screenshots/12-admin-overview.png) | ![Security audit](docs/screenshots/13-admin-audit.png) |
 
@@ -246,17 +246,30 @@ A private panel at **`/admin`**, not linked from the public navigation and marke
 **It is never open by default.** No key configured → the panel reports *unconfigured* and
 every admin route answers `503`; there is no fallback password.
 
+**Sign-in is an owner id plus a password.** `start.bat` / `start.sh` generate the password
+once, save it to the git-ignored `.admin-key.txt`, and print both values:
+
+```
+Owner console: http://127.0.0.1:8000/admin
+Owner id     : rana
+Password     : <32 random characters>
+```
+
 ```bash
-# one-time key (start.bat / start.sh do this for you and save it to .admin-key.txt)
+# what the launchers do, if you prefer to set it yourself
 python -c "import secrets;print(secrets.token_urlsafe(24))"
-CHAINTRACE_ADMIN_KEY="<that value>"   # or CHAINTRACE_ADMIN_KEY_HASH=scrypt$...
+CHAINTRACE_ADMIN_USER=rana
+CHAINTRACE_ADMIN_KEY="<that value>"     # or CHAINTRACE_ADMIN_KEY_HASH=scrypt$...
 ```
 
 | Protection | Detail |
 | --- | --- |
 | Key storage | scrypt (N=16384, r=8, p=1) with per-key salt; plain env keys are hashed at startup, never logged |
 | Session | HMAC-SHA256 signed token, 8 h expiry, HttpOnly, `SameSite=Strict`, `Secure` over TLS |
-| Login throttle | 5 failures per client → 15 minute lockout, constant-time comparison, generic errors |
+| Identity | owner id + password, both compared in constant time; a wrong id and a wrong password give the same error |
+| Login throttle | 5 failures per client → 15 minute lockout, generic errors, no hints |
+| One device | a new sign-in invalidates the previous session token (`CHAINTRACE_ADMIN_SINGLE_SESSION`) |
+| Address allowlist | optional `CHAINTRACE_ADMIN_IPS` — other addresses get `403` before credentials are checked |
 | Write guard | state-changing routes also require `X-ChainTrace-Admin: 1` |
 | Exposure | `/admin` is not in the nav, `X-Robots-Tag: noindex`, and the API answers `401` without a session |
 
@@ -287,7 +300,7 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-105 tests covering parser correctness (including a v1 lockfile and malformed input), CVSS math, risk-score determinism, SBOM validation, authorization between sessions, upload limits, and the SELF-GUARD checks. See [`docs/TESTING.md`](docs/TESTING.md).
+109 tests covering parser correctness (including a v1 lockfile and malformed input), CVSS math, risk-score determinism, SBOM validation, authorization between sessions, upload limits, and the SELF-GUARD checks. See [`docs/TESTING.md`](docs/TESTING.md).
 
 ---
 

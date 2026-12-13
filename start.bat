@@ -78,8 +78,10 @@ for /f "delims=" %%k in ('%VENV% -c "import secrets;print(secrets.token_urlsafe(
 
 :havekey
 echo.
+if not defined CHAINTRACE_ADMIN_USER set "CHAINTRACE_ADMIN_USER=rana"
 echo   Owner console: %URL%/admin
-echo   Admin key    : %CHAINTRACE_ADMIN_KEY%
+echo   Owner id     : %CHAINTRACE_ADMIN_USER%
+echo   Password     : %CHAINTRACE_ADMIN_KEY%
 echo   (saved in .admin-key.txt - not committed to git)
 echo.
 

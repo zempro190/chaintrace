@@ -57,6 +57,9 @@ never imported, evaluated, installed, or used to build a path.
 | 19 | Admin key leaked in logs / repo / client bundle | Full admin access | Key lives only in the environment; hashed at rest; never returned by an API; test asserts the key is absent from `/api/admin/settings` | Host-level compromise is out of scope |
 | 20 | Panel discovered and probed | Information disclosure | Routes answer `401` uniformly, `/admin` is unlinked, `noindex`, no error detail leaks | The path is guessable — security rests on the key, not obscurity |
 | 21 | Curated advisory abuse (XSS via summary/details) | Script execution in the owner's browser | React escapes text; CSP `script-src 'self'`; the report renderer escapes the same fields | — |
+| 22a | Username enumeration through login errors | Small information leak | Single generic message for either wrong field |
+| 22b | Stolen cookie replayed on a second device | Parallel admin session | Newest login invalidates older tokens; cookie is HttpOnly so theft needs the browser itself |
+| 22c | `X-Forwarded-For` spoofed to defeat the IP allowlist | Allowlist bypass | Header is trusted only because the deploy sits behind a proxy that overwrites it; set `CHAINTRACE_TRUST_PROXY=0` otherwise |
 | 22 | Curated rule matches too much (`*`) | False findings | Version spec is explicit, visible per finding, and marked `CT-` so it is never confused with a published advisory | Owner judgement |
 
 ## Abuse cases explicitly out of scope

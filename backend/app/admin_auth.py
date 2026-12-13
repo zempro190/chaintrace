@@ -45,6 +45,7 @@ _LOCKOUT = 900  # seconds
 _LOCK = threading.Lock()
 _FAILURES: dict[str, list[float]] = {}
 _LOCKED_UNTIL: dict[str, float] = {}
+_ACTIVE_NONCES: list[str] = []  # newest last; one entry means "single session"
 
 
 # ---------------------------------------------------------------------------
@@ -107,6 +108,51 @@ def admin_enabled() -> bool:
     return configured_hash() is not None
 
 
+def credentials_match(username: str, key: str) -> bool:
+    """Username first (constant time), then the scrypt key. Both must agree."""
+    encoded = configured_hash()
+    if not encoded or not key:
+        return False
+    if not hmac.compare_digest((username or "").strip().lower(), (settings.admin_user or "").strip().lower()):
+        return False
+    return verify_key(key, encoded)
+
+
+def allowed_ips() -> list[str]:
+    return [part.strip() for part in (settings.admin_ips or "").split(",") if part.strip()]
+
+
+def ip_allowed(ip: str | None) -> bool:
+    allowlist = allowed_ips()
+    if not allowlist:
+        return True
+    return (ip or "") in allowlist
+
+
+def single_session_active() -> bool:
+    with _LOCK:
+        return bool(_ACTIVE_NONCES)
+
+
+def register_session(nonce: str) -> None:
+    with _LOCK:
+        _ACTIVE_NONCES.append(nonce)
+        if settings.admin_single_session:
+            del _ACTIVE_NONCES[:-1]
+
+
+def clear_sessions() -> None:
+    with _LOCK:
+        _ACTIVE_NONCES.clear()
+
+
+def session_is_current(nonce: str) -> bool:
+    with _LOCK:
+        if not settings.admin_single_session or not _ACTIVE_NONCES:
+            return True
+        return nonce in _ACTIVE_NONCES
+
+
 def key_already_hashed(value: str) -> bool:
     return value.startswith("scrypt$")
 
@@ -130,9 +176,12 @@ def _unb64(value: str) -> bytes:
     return base64.urlsafe_b64decode(value + padding)
 
 
-def issue_token(now: float | None = None) -> str:
+def issue_token(now: float | None = None, *, register: bool = True) -> str:
     issued = int(now if now is not None else time.time())
-    payload = {"exp": issued + settings.admin_session_seconds, "iat": issued, "n": secrets.token_hex(8)}
+    nonce = secrets.token_hex(8)
+    payload = {"exp": issued + settings.admin_session_seconds, "iat": issued, "n": nonce, "u": settings.admin_user}
+    if register:
+        register_session(nonce)
     body = _b64(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
     signature = _b64(hmac.new(_signing_secret(), body.encode("ascii"), hashlib.sha256).digest())
     return f"{body}.{signature}"
@@ -155,6 +204,10 @@ def read_token(token: str | None, now: float | None = None) -> dict | None:
     if not isinstance(expiry, int):
         return None
     if expiry < (now if now is not None else time.time()):
+        return None
+    nonce = payload.get("n")
+    if not isinstance(nonce, str) or not session_is_current(nonce):
+        # Another device signed in, so this session is no longer the owner's current one.
         return None
     return payload
 
@@ -238,6 +291,9 @@ def require_admin(request: Request) -> dict:
             status_code=503,
             detail="Admin panel is not configured. Set CHAINTRACE_ADMIN_KEY on the server.",
         )
+    if not ip_allowed(client_key(request)):
+        # Deliberately identical to a bad password: an address probe learns nothing else.
+        raise HTTPException(status_code=403, detail="This address is not allowed to use the console.")
     payload = read_token(request.cookies.get(COOKIE_NAME))
     if payload is None:
         raise HTTPException(status_code=401, detail="Admin session required.")

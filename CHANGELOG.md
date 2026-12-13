@@ -3,6 +3,20 @@
 All notable changes are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
+## [1.2.1] — 2026-12-13
+
+### Changed
+
+- **Owner id + password** instead of a bare key: the console now asks for a username
+  (`CHAINTRACE_ADMIN_USER`, default `rana`) and the key, compared in constant time with a
+  single generic error, so a wrong username and a wrong password look identical.
+- **One active device**: a new sign-in invalidates the previous session token, so a copied
+  cookie stops working the moment the owner logs in again (`CHAINTRACE_ADMIN_SINGLE_SESSION`).
+- **Optional address allowlist** (`CHAINTRACE_ADMIN_IPS`): when set, the console answers
+  `403` from any other client, before credentials are even checked.
+- `start.bat` / `start.sh` now print the owner id next to the generated password and keep
+  both in the git-ignored key file.
+
 ## [1.2.0] — 2026-12-13
 
 ### Added

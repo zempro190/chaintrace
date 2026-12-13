@@ -40,7 +40,8 @@ if [ -z "${CHAINTRACE_ADMIN_KEY:-}" ]; then
 fi
 echo
 echo "  Owner console: $URL/admin"
-echo "  Admin key    : $CHAINTRACE_ADMIN_KEY  (saved in .admin-key.txt)"
+echo "  Owner id     : ${CHAINTRACE_ADMIN_USER:-rana}"
+echo "  Password     : $CHAINTRACE_ADMIN_KEY  (saved in .admin-key.txt)"
 
 echo "[3/3] Starting CHAINTRACE on $URL"
 cd backend

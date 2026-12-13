@@ -13,6 +13,7 @@ HEADERS = {"X-ChainTrace-Session": "admin-test"}
 
 @pytest.fixture(autouse=True)
 def _fresh_throttle():
+    admin_auth.clear_sessions()
     """Login throttling is process-global; tests must not inherit each other's lockouts."""
     admin_auth._FAILURES.clear()
     admin_auth._LOCKED_UNTIL.clear()
@@ -21,8 +22,8 @@ def _fresh_throttle():
     admin_auth._LOCKED_UNTIL.clear()
 
 
-def _login(client):
-    response = client.post("/api/admin/login", json={"key": KEY})
+def _login(client, username: str = "rana"):
+    response = client.post("/api/admin/login", json={"username": username, "key": KEY})
     assert response.status_code == 200, response.text
     return response
 
@@ -39,9 +40,9 @@ def test_admin_routes_reject_anonymous_access(client):
 
 
 def test_wrong_key_is_rejected_and_right_key_opens_a_session(client):
-    wrong = client.post("/api/admin/login", json={"key": "not-the-key"})
+    wrong = client.post("/api/admin/login", json={"username": "rana", "key": "not-the-key"})
     assert wrong.status_code == 401
-    assert wrong.json()["detail"] == "Invalid key."  # no hint about the real key
+    assert wrong.json()["detail"] == "Wrong username or password."  # no hint about which part failed
 
     _login(client)
     assert client.get("/api/admin/session").json()["authenticated"] is True
@@ -88,16 +89,55 @@ def test_admin_is_disabled_without_a_key(client, monkeypatch):
     assert state["enabled"] is False
     assert client.get("/api/admin/overview").status_code == 503
     # no default password is ever accepted
-    assert client.post("/api/admin/login", json={"key": "admin"}).status_code == 503
+    assert client.post("/api/admin/login", json={"username": "admin", "key": "admin"}).status_code == 503
 
 
 def test_repeated_failures_lock_the_client(client, monkeypatch):
     monkeypatch.setattr(admin_auth, "_LOCKOUT", 60)
     for _ in range(5):
-        client.post("/api/admin/login", json={"key": "wrong"})
-    locked = client.post("/api/admin/login", json={"key": KEY})
+        client.post("/api/admin/login", json={"username": "rana", "key": "wrong"})
+    locked = client.post("/api/admin/login", json={"username": "rana", "key": KEY})
     assert locked.status_code == 429
     assert "attempts" in locked.json()["detail"].lower()
+
+
+def test_username_must_also_match(client):
+    wrong_user = client.post("/api/admin/login", json={"username": "someone-else", "key": KEY})
+    assert wrong_user.status_code == 401
+    empty_user = client.post("/api/admin/login", json={"key": KEY})
+    assert empty_user.status_code == 401
+    _login(client)
+
+
+def test_only_the_newest_login_stays_valid(client, monkeypatch):
+    monkeypatch.setattr(settings, "admin_single_session", True)
+    first = client.cookies.get(admin_auth.COOKIE_NAME)
+    assert first is None  # nothing before login
+
+    _login(client)
+    first_token = client.cookies.get(admin_auth.COOKIE_NAME)
+    assert client.get("/api/admin/overview").status_code == 200
+
+    # A second sign-in (other device) makes the first token stale.
+    _login(client)
+    client.cookies.set(admin_auth.COOKIE_NAME, first_token)
+    assert client.get("/api/admin/overview").status_code == 401
+
+
+def test_ip_allowlist_blocks_other_addresses(client, monkeypatch):
+    monkeypatch.setattr(settings, "admin_ips", "203.0.113.9")
+    blocked = client.post("/api/admin/login", json={"username": "rana", "key": KEY})
+    assert blocked.status_code == 403
+
+    monkeypatch.setattr(settings, "admin_ips", "")
+    _login(client)
+
+
+def test_session_reports_the_owner_identity(client):
+    state = client.get("/api/admin/session").json()
+    assert state["user"] == settings.admin_user
+    assert state["single_session"] is True
+    assert "ip_allowed" in state
 
 
 # ---------------------------------------------------------------------------

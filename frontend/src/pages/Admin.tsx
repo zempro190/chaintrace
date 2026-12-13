@@ -139,6 +139,21 @@ CHAINTRACE_ADMIN_KEY="<your-long-random-key>"`}
     );
   }
 
+  if (!session.ip_allowed) {
+    return (
+      <div className="admin-shell">
+        <div className="admin-gate card">
+          <ShieldEllipsis size={24} style={{ color: "var(--medium)" }} />
+          <h1>Console closed from here</h1>
+          <p className="muted">
+            This build restricts the owner console to specific addresses. Add this one to CHAINTRACE_ADMIN_IPS or open the
+            console from an allowed network.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   if (!session.authenticated) {
     return <AdminLogin session={session} onSuccess={refreshSession} />;
   }
@@ -147,17 +162,18 @@ CHAINTRACE_ADMIN_KEY="<your-long-random-key>"`}
 }
 
 function AdminLogin({ session, onSuccess }: { session: AdminSession; onSuccess: () => Promise<void> }) {
+  const [user, setUser] = useState(session.user || "");
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!key.trim() || busy) return;
+    if (!user.trim() || !key.trim() || busy) return;
     setBusy(true);
     setError(null);
     try {
-      await adminApi.login(key.trim());
+      await adminApi.login(user.trim(), key.trim());
       setKey("");
       await onSuccess();
     } catch (err) {
@@ -179,15 +195,26 @@ function AdminLogin({ session, onSuccess }: { session: AdminSession; onSuccess: 
           navigation.
         </p>
         <label className="admin-field">
-          <span>Admin key</span>
+          <span>Owner id</span>
+          <input
+            value={user}
+            onChange={(event) => setUser(event.target.value)}
+            placeholder="rana"
+            autoComplete="username"
+            autoFocus
+            required
+          />
+        </label>
+        <label className="admin-field">
+          <span>Password</span>
           <input
             type="password"
-            autoFocus
             autoComplete="current-password"
             value={key}
             onChange={(event) => setKey(event.target.value)}
             placeholder="Paste the key configured on the server"
             aria-invalid={Boolean(error)}
+            required
           />
         </label>
         {error ? (
@@ -195,13 +222,15 @@ function AdminLogin({ session, onSuccess }: { session: AdminSession; onSuccess: 
             <CircleAlert size={13} /> {error}
           </p>
         ) : null}
-        <button className="btn btn--primary full" type="submit" disabled={busy || !key.trim()}>
+        <button className="btn btn--primary full" type="submit" disabled={busy || !key.trim() || !user.trim()}>
           {busy ? <RefreshCw size={14} className="spin" /> : <KeyRound size={14} />}
           Unlock
         </button>
         <p className="small muted">
           {session.attempts_left} of 5 attempts left · 15 minute lockout after 5 failures · {session.session_hours}h
           session, HttpOnly cookie
+          {session.single_session ? " · one active device" : ""}
+          {session.allowlist_size ? ` · ${session.allowlist_size} allowed address(es)` : ""}
         </p>
         <Link className="admin-back" to="/app">
           ← Back to workspace
@@ -260,8 +289,9 @@ function AdminConsole({
           <Link to="/app" className="admin-link">
             <ScanLine size={13} /> Workspace
           </Link>
-          <span className="admin-session" title={`Session expires ${session.expires_at ?? ""}`}>
-            <ShieldCheck size={13} /> {session.session_hours}h session
+          <span className="admin-session" title={`Signed in as ${session.user} · expires ${session.expires_at ?? ""}`}>
+            <ShieldCheck size={13} /> {session.user}
+            {session.single_session ? " · 1 device" : ""}
           </span>
           <button className="icon-btn" onClick={() => void logout()} aria-label="Sign out">
             <LogOut size={15} />

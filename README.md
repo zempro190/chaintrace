@@ -7,7 +7,7 @@ CHAINTRACE reads your lockfile, correlates exact versions with OSV advisories, m
 [![CI](https://github.com/YOUR-USERNAME/chaintrace/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR-USERNAME/chaintrace/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.12%2B-3776AB)
 ![React](https://img.shields.io/badge/react-19-61DAFB)
-![Tests](https://img.shields.io/badge/tests-115%20passing-35e3c2)
+![Tests](https://img.shields.io/badge/tests-122%20passing-35e3c2)
 ![License](https://img.shields.io/badge/license-MIT-35e3c2)
 
 ![CHAINTRACE overview](docs/screenshots/02-overview.png)
@@ -68,6 +68,10 @@ CHAINTRACE is built around those four questions. The product is not "more findin
 | Scanning its own release zip: 67 dependencies, 0 findings |
 | --- |
 | ![Clean self-scan](docs/screenshots/15-clean-self-scan.png) |
+
+| Two-step verification for the owner console |
+| --- |
+| ![Two-step verification](docs/screenshots/17-admin-2fa.png) |
 
 ---
 
@@ -285,6 +289,7 @@ CHAINTRACE_ADMIN_KEY="<that value>"     # or CHAINTRACE_ADMIN_KEY_HASH=scrypt$..
 | Identity | owner id + password, both compared in constant time; a wrong id and a wrong password give the same error |
 | Login throttle | 5 failures per client → 15 minute lockout, generic errors, no hints |
 | One device | a new sign-in invalidates the previous session token (`CHAINTRACE_ADMIN_SINGLE_SESSION`) |
+| Second factor | optional TOTP (Google Authenticator, Authy, 1Password…) enabled from the console, no restart, no dependency |
 | Address allowlist | optional `CHAINTRACE_ADMIN_IPS` — other addresses get `403` before credentials are checked |
 | Write guard | state-changing routes also require `X-ChainTrace-Admin: 1` |
 | Exposure | `/admin` is not in the nav, `X-Robots-Tag: noindex`, and the API answers `401` without a session |
@@ -316,7 +321,7 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-115 tests covering parser correctness (including a v1 lockfile and malformed input), CVSS math, risk-score determinism, SBOM validation, authorization between sessions, upload limits, and the SELF-GUARD checks. See [`docs/TESTING.md`](docs/TESTING.md).
+122 tests covering parser correctness (including a v1 lockfile and malformed input), CVSS math, risk-score determinism, SBOM validation, authorization between sessions, upload limits, and the SELF-GUARD checks. See [`docs/TESTING.md`](docs/TESTING.md).
 
 ---
 

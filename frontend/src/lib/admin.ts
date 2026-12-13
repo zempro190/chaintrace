@@ -41,10 +41,29 @@ async function adminRequest<T>(path: string, init?: RequestInit): Promise<T> {
   return payload as T;
 }
 
+export type AdminTotpState = {
+  enabled: boolean;
+  account: string;
+  issuer: string;
+  digits: number;
+  period: number;
+  pending: boolean;
+};
+
+export type AdminTotpSetup = {
+  secret: string;
+  uri: string;
+  account: string;
+  issuer: string;
+  digits: number;
+  period: number;
+};
+
 export type AdminSession = {
   enabled: boolean;
   user: string;
   username_required: boolean;
+  totp_required: boolean;
   ip_allowed: boolean;
   allowlist_size: number;
   single_session: boolean;
@@ -150,10 +169,23 @@ export type AdminSettings = {
 
 export const adminApi = {
   session: () => adminRequest<AdminSession>("/session"),
-  login: (username: string, key: string) =>
+  login: (username: string, key: string, code?: string) =>
     adminRequest<{ authenticated: boolean; user: string; expires_in: number }>("/login", {
       method: "POST",
-      body: JSON.stringify({ username, key }),
+      body: JSON.stringify({ username, key, ...(code ? { code } : {}) }),
+    }),
+  totpState: () => adminRequest<AdminTotpState>("/totp"),
+  totpEnroll: () => adminRequest<AdminTotpSetup>("/totp/enroll", { method: "POST" }),
+  totpConfirm: (code: string) =>
+    adminRequest<{ enabled: boolean; stored_in: string }>("/totp/confirm", {
+      method: "POST",
+      body: JSON.stringify({ code }),
+    }),
+  totpCancel: () => adminRequest<{ pending: boolean }>("/totp/cancel", { method: "POST" }),
+  totpDisable: (code: string) =>
+    adminRequest<{ enabled: boolean }>("/totp/disable", {
+      method: "POST",
+      body: JSON.stringify({ code }),
     }),
   logout: () => adminRequest<{ authenticated: boolean }>("/logout", { method: "POST" }),
   overview: () => adminRequest<AdminOverview>("/overview"),

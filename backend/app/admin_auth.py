@@ -109,13 +109,20 @@ def admin_enabled() -> bool:
 
 
 def credentials_match(username: str, key: str) -> bool:
-    """Username first (constant time), then the scrypt key. Both must agree."""
+    """Both fields must agree, and the scrypt step always runs.
+
+    The scrypt verification costs ~100 ms, so returning early on a wrong username would let
+    an attacker learn the owner id from the response time. Both comparisons are computed and
+    combined at the end, which keeps the timing of "wrong id" and "wrong password" the same.
+    """
     encoded = configured_hash()
-    if not encoded or not key:
+    if not encoded:
         return False
-    if not hmac.compare_digest((username or "").strip().lower(), (settings.admin_user or "").strip().lower()):
-        return False
-    return verify_key(key, encoded)
+    user_ok = hmac.compare_digest(
+        (username or "").strip().lower(), (settings.admin_user or "").strip().lower()
+    )
+    key_ok = verify_key(key, encoded) if key else verify_key(" ", encoded)
+    return user_ok and key_ok
 
 
 def allowed_ips() -> list[str]:

@@ -42,7 +42,7 @@ def test_admin_routes_reject_anonymous_access(client):
 def test_wrong_key_is_rejected_and_right_key_opens_a_session(client):
     wrong = client.post("/api/admin/login", json={"username": "rana", "key": "not-the-key"})
     assert wrong.status_code == 401
-    assert wrong.json()["detail"] == "Wrong username or password."  # no hint about which part failed
+    assert wrong.json()["detail"] == "Wrong username, password or code."  # no hint about which part failed
 
     _login(client)
     assert client.get("/api/admin/session").json()["authenticated"] is True
@@ -313,3 +313,123 @@ def test_settings_expose_limits_without_secrets(client):
 )
 def test_version_spec_matching(version, spec, expected):
     assert curated.version_matches(version, spec) is expected
+
+
+def test_wrong_username_costs_the_same_scrypt_work(client, monkeypatch):
+    """The scrypt step must run even for a wrong owner id, or the response time leaks the id."""
+    calls: list[str] = []
+    real = admin_auth.verify_key
+
+    def counting(key: str, encoded: str) -> bool:
+        calls.append(key)
+        return real(key, encoded)
+
+    monkeypatch.setattr(admin_auth, "verify_key", counting)
+    response = client.post("/api/admin/login", json={"username": "someone-else", "key": "guess"})
+    assert response.status_code == 401
+    assert calls, "verify_key must be called even when the username is wrong"
+
+
+# ---------------------------------------------------------------------------
+# two-step verification (TOTP)
+# ---------------------------------------------------------------------------
+
+ADMIN_WRITE = {"X-ChainTrace-Admin": "1"}
+
+
+@pytest.fixture()
+def totp_file(tmp_path, monkeypatch):
+    path = tmp_path / ".admin-totp.txt"
+    monkeypatch.setenv("CHAINTRACE_TOTP_FILE", str(path))
+    monkeypatch.delenv("CHAINTRACE_ADMIN_TOTP_SECRET", raising=False)
+    from app import totp
+
+    totp._LAST_STEP.clear()
+    yield path
+    totp._LAST_STEP.clear()
+
+
+def test_totp_matches_the_rfc6238_vectors():
+    from app import totp
+
+    # RFC 6238, SHA-1 secret "12345678901234567890", truncated to the 6 digits we use.
+    import base64
+
+    secret = base64.b32encode(b"12345678901234567890").decode()
+    assert totp.code_at(secret, 59) == "287082"
+    assert totp.code_at(secret, 1111111109) == "081804"
+
+
+def test_totp_accepts_drift_and_rejects_old_windows():
+    from app import totp
+
+    now = 1_700_000_000
+    behind = totp.generate_secret()
+    assert totp.verify(behind, totp.code_at(behind, now - 30), now)  # phone one step slow
+    ahead = totp.generate_secret()
+    assert totp.verify(ahead, totp.code_at(ahead, now + 30), now)  # phone one step fast
+
+    secret = totp.generate_secret()
+    assert totp.verify(secret, totp.code_at(secret, now), now)
+    # Once a newer window is used, an older code stops working (no replays later on).
+    assert not totp.verify(secret, totp.code_at(secret, now - 30), now)
+    assert not totp.verify(secret, totp.code_at(secret, now - 300), now)
+    assert not totp.verify(secret, "12345", now)
+    assert not totp.verify(secret, "abcdef", now)
+
+
+def test_login_requires_a_code_once_enabled(client, totp_file):
+    from app import totp
+
+    _login(client)
+    setup = client.post("/api/admin/totp/enroll", headers=ADMIN_WRITE).json()
+    assert len(setup["secret"]) == 32
+    assert setup["uri"].startswith("otpauth://totp/CHAINTRACE:rana?secret=")
+    confirmed = client.post("/api/admin/totp/confirm", json={"code": totp.code_at(setup["secret"])}, headers=ADMIN_WRITE)
+    assert confirmed.status_code == 200
+    assert totp_file.exists()
+
+    client.post("/api/admin/logout", headers=ADMIN_WRITE)
+    assert client.post("/api/admin/login", json={"username": "rana", "key": KEY}).status_code == 401
+    assert client.post("/api/admin/login", json={"username": "rana", "key": KEY, "code": "000000"}).status_code == 401
+    code = totp.code_at(totp_file.read_text().strip())
+    ok = client.post("/api/admin/login", json={"username": "rana", "key": KEY, "code": code})
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["authenticated"] is True
+
+
+def test_wrong_code_consumes_an_attempt(client, totp_file):
+    from app import totp
+
+    _login(client)
+    setup = client.post("/api/admin/totp/enroll", headers=ADMIN_WRITE).json()
+    client.post("/api/admin/totp/confirm", json={"code": totp.code_at(setup["secret"])}, headers=ADMIN_WRITE)
+    client.post("/api/admin/logout", headers=ADMIN_WRITE)
+
+    first = client.post("/api/admin/login", json={"username": "rana", "key": KEY, "code": "000000"})
+    assert first.status_code == 401
+    state = client.get("/api/admin/session").json()
+    assert state["attempts_left"] == 4
+
+
+def test_two_step_can_only_be_switched_off_with_a_code(client, totp_file):
+    from app import totp
+
+    _login(client)
+    setup = client.post("/api/admin/totp/enroll", headers=ADMIN_WRITE).json()
+    client.post("/api/admin/totp/confirm", json={"code": totp.code_at(setup["secret"])}, headers=ADMIN_WRITE)
+
+    assert client.post("/api/admin/totp/disable", json={}, headers=ADMIN_WRITE).status_code == 401
+    code = totp.code_at(totp.load_secret())
+    assert client.post("/api/admin/totp/disable", json={"code": code}, headers=ADMIN_WRITE).status_code == 200
+    assert not totp_file.exists()
+
+
+def test_enrolling_does_not_activate_before_confirmation(client, totp_file):
+    from app import totp
+
+    _login(client)
+    client.post("/api/admin/totp/enroll", headers=ADMIN_WRITE)
+    assert totp.is_enabled() is False  # not saved yet
+    client.post("/api/admin/logout", headers=ADMIN_WRITE)
+    assert client.post("/api/admin/login", json={"username": "rana", "key": KEY}).status_code == 200

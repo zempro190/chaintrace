@@ -18,7 +18,7 @@ below is proportional to that, not to a bank.
 | XSS | React escapes by default, no `dangerouslySetInnerHTML` on user text; strict CSP without `unsafe-eval` | Stored and reflected script injection |
 | Headers | CSP, `X-Frame-Options: DENY`, `frame-ancestors`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, COOP/CORP, HSTS on HTTPS, `object-src 'none'` | Clickjacking, MIME sniffing, referrer leakage, plugin abuse |
 | Sessions | Random 128-bit session id in `localStorage`, every scan row keyed by it, object-level checks on every read/delete | Reading someone else's scans by guessing an id |
-| Owner console | Owner id + scrypt password, constant-time compare, 5-attempt lockout, single active device, optional IP allowlist, HttpOnly + SameSite cookie, `noindex` | Credential stuffing, cookie replay after a new login, console discovery |
+| Owner console | Owner id + scrypt password, constant-time compare, 5-attempt lockout, optional TOTP second factor, single active device, optional IP allowlist, HttpOnly + SameSite cookie, `noindex` | Credential stuffing, cookie replay after a new login, console discovery, a leaked or phished password |
 | CSRF on writes | Custom header required on every admin mutation, cookie is `SameSite=Strict` | Cross-site form posts |
 | DoS | Body size limit checked before parsing, per-client scan rate limit, bounded scan concurrency | A single client freezing the worker |
 | Errors | JSON error body only; no stack traces, no SQL, no file paths in responses | Information leakage |
@@ -105,7 +105,7 @@ pass/warn/fail with evidence.
 | Gap | Reality | Mitigation |
 | --- | --- | --- |
 | Single process, in-memory limits | Restarting clears the lockout counters | Acceptable for a demo; move counters to Redis if it ever serves real users |
-| No account recovery | Losing the owner password means editing an environment variable | Keep the password somewhere safe |
+| No account recovery | Losing the owner password means editing an environment variable; losing the phone means deleting `.admin-totp.txt` | Keep both somewhere safe |
 | No WAF for app logic | Rules match paths and rates, not business misuse | Fine: there is no payment or signup flow |
 | Free-tier cold start | The first request after 15 minutes takes ~20 s | Warm it before sharing a link |
 | Upstream advisory data | A clean scan reflects OSV at scan time, not the future | The scan timestamp is shown everywhere |

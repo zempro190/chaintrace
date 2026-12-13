@@ -283,6 +283,19 @@ async def run_audit(app, cookie: str | None = None) -> dict:
         )
 
         # 10. repository checks (delegated to SELF-GUARD) ----------------------
+        from . import totp
+
+        checks.append(
+            _check(
+                "second_factor",
+                "Owner console has a second factor",
+                "pass" if totp.is_enabled() else "warn",
+                "TOTP is enabled: a leaked password alone cannot open the console."
+                if totp.is_enabled()
+                else "Only a password is required. Enable two-step verification in Settings.",
+                ["otpauth://totp (SHA-1, 6 digits, 30 s)"],
+            )
+        )
         secrets = selfguard.check_secrets()
         checks.append(
             _check("secrets", "No credential patterns in the repository", secrets["status"], secrets["detail"], secrets["evidence"][:3])

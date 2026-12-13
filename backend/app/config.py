@@ -24,7 +24,7 @@ def _int(name: str, default: int) -> int:
 class Settings:
     app_name: str = "CHAINTRACE"
     tagline: str = "Explainable supply-chain risk intelligence"
-    version: str = "1.2.2"
+    version: str = "1.2.3"
 
     # --- storage -----------------------------------------------------------
     database_url: str = (

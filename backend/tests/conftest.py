@@ -22,6 +22,21 @@ os.environ["CHAINTRACE_SERVE_FRONTEND"] = "0"
 os.environ["CHAINTRACE_SCANS_PER_MINUTE"] = "500"
 os.environ["CHAINTRACE_SCANS_PER_HOUR"] = "500"
 os.environ["CHAINTRACE_ADMIN_KEY"] = "unit-test-admin-key-123456"
+# Tests must never pick up a real .admin-totp.txt from the developer's checkout.
+os.environ["CHAINTRACE_TOTP_FILE"] = str(TMP_DIR / ".admin-totp.txt")
+os.environ.pop("CHAINTRACE_ADMIN_TOTP_SECRET", None)
+
+
+@pytest.fixture(autouse=True)
+def _no_leftover_second_factor():
+    """A previous test may have written a TOTP secret; every test starts without one."""
+    from app import totp
+
+    totp.clear_secret()
+    totp._LAST_STEP.clear()
+    yield
+    totp.clear_secret()
+    totp._LAST_STEP.clear()
 
 
 @pytest.fixture(scope="session")

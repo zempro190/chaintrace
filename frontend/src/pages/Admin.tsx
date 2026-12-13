@@ -164,17 +164,21 @@ CHAINTRACE_ADMIN_KEY="<your-long-random-key>"`}
 function AdminLogin({ session, onSuccess }: { session: AdminSession; onSuccess: () => Promise<void> }) {
   const [user, setUser] = useState(session.user || "");
   const [key, setKey] = useState("");
+  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const needsCode = session.totp_required;
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!user.trim() || !key.trim() || busy) return;
+    if (needsCode && code.replace(/\D/g, "").length !== 6) return;
     setBusy(true);
     setError(null);
     try {
-      await adminApi.login(user.trim(), key.trim());
+      await adminApi.login(user.trim(), key.trim(), needsCode ? code.replace(/\D/g, "") : undefined);
       setKey("");
+      setCode("");
       await onSuccess();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Login failed.");
@@ -217,12 +221,32 @@ function AdminLogin({ session, onSuccess }: { session: AdminSession; onSuccess: 
             required
           />
         </label>
+        {needsCode ? (
+          <label className="admin-field">
+            <span>6-digit code</span>
+            <input
+              value={code}
+              onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+              placeholder="123456"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              className="mono"
+              aria-invalid={Boolean(error)}
+              required
+            />
+          </label>
+        ) : null}
         {error ? (
           <p className="admin-error" role="alert">
             <CircleAlert size={13} /> {error}
           </p>
         ) : null}
-        <button className="btn btn--primary full" type="submit" disabled={busy || !key.trim() || !user.trim()}>
+        <button
+          className="btn btn--primary full"
+          type="submit"
+          disabled={busy || !key.trim() || !user.trim() || (needsCode && code.length !== 6)}
+        >
           {busy ? <RefreshCw size={14} className="spin" /> : <KeyRound size={14} />}
           Unlock
         </button>
@@ -230,6 +254,7 @@ function AdminLogin({ session, onSuccess }: { session: AdminSession; onSuccess: 
           {session.attempts_left} of 5 attempts left · 15 minute lockout after 5 failures · {session.session_hours}h
           session, HttpOnly cookie
           {session.single_session ? " · one active device" : ""}
+          {needsCode ? " · two-step verification on" : ""}
           {session.allowlist_size ? ` · ${session.allowlist_size} allowed address(es)` : ""}
         </p>
         <Link className="admin-back" to="/app">
@@ -968,6 +993,167 @@ function AuditTab() {
   );
 }
 
+function TwoFactorCard() {
+  const [state, setState] = useState<{ enabled: boolean; pending: boolean } | null>(null);
+  const [setup, setSetup] = useState<{ secret: string; uri: string } | null>(null);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    adminApi
+      .totpState()
+      .then((data) => setState({ enabled: data.enabled, pending: data.pending }))
+      .catch((err) => setError(err instanceof ApiError ? err.message : "Could not read the 2FA state."));
+  }, []);
+
+  useEffect(load, [load]);
+
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    setNote(null);
+    try {
+      await action();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "That did not work.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const start = () =>
+    run(async () => {
+      const data = await adminApi.totpEnroll();
+      setSetup({ secret: data.secret, uri: data.uri });
+      setCode("");
+    });
+
+  const confirm = () =>
+    run(async () => {
+      const result = await adminApi.totpConfirm(code);
+      setSetup(null);
+      setCode("");
+      setNote(`Two-step verification is on. Secret saved in ${result.stored_in}.`);
+      load();
+    });
+
+  const disable = () =>
+    run(async () => {
+      await adminApi.totpDisable(code);
+      setCode("");
+      setNote("Two-step verification is off.");
+      load();
+    });
+
+  const grouped = setup ? setup.secret.match(/.{1,4}/g)?.join(" ") ?? setup.secret : "";
+
+  return (
+    <section className="card admin-card">
+      <header className="admin-card__head">
+        <h3>Two-step verification</h3>
+        <span className={`tag ${state?.enabled ? "tag--pass" : "tag--warn"}`}>
+          {state?.enabled ? "TOTP on" : "TOTP off"}
+        </span>
+      </header>
+
+      {state?.enabled ? (
+        <>
+          <p className="small muted">
+            Every sign-in needs the 6-digit code from your authenticator app, so a leaked password alone cannot open the
+            console. Turning it off requires a current code.
+          </p>
+          <label className="admin-field">
+            <span>Code from the app</span>
+            <input
+              value={code}
+              onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+              placeholder="123456"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              className="mono"
+              maxLength={6}
+            />
+          </label>
+          <div className="admin-actions">
+            <button className="btn btn--ghost" type="button" onClick={disable} disabled={busy || code.length !== 6}>
+              <ShieldEllipsis size={14} /> Turn off 2FA
+            </button>
+          </div>
+        </>
+      ) : setup ? (
+        <>
+          <p className="small muted">
+            Open Google Authenticator, Authy, 1Password or iOS Passwords → <b>Enter a setup key</b> → paste this:
+          </p>
+          <div className="admin-secret">
+            <code className="mono">{grouped}</code>
+            <button
+              className="btn btn--ghost btn--sm"
+              type="button"
+              onClick={() => navigator.clipboard?.writeText(setup.secret)}
+            >
+              Copy
+            </button>
+          </div>
+          <p className="small muted mono wrap-any">{setup.uri}</p>
+          <label className="admin-field">
+            <span>Code shown by the app</span>
+            <input
+              value={code}
+              onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+              placeholder="123456"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              className="mono"
+              maxLength={6}
+              autoFocus
+            />
+          </label>
+          <div className="admin-actions">
+            <button className="btn btn--primary" type="button" onClick={confirm} disabled={busy || code.length !== 6}>
+              <ShieldCheck size={14} /> Confirm and turn on
+            </button>
+            <button
+              className="btn btn--ghost"
+              type="button"
+              onClick={() => {
+                setSetup(null);
+                setCode("");
+                void adminApi.totpCancel().catch(() => undefined);
+              }}
+              disabled={busy}
+            >
+              Cancel
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="small muted">
+            Add a second factor: a 30-second code from your phone on top of the password. Setup takes about a minute and
+            needs no restart.
+          </p>
+          <button className="btn btn--primary" type="button" onClick={start} disabled={busy}>
+            <KeyRound size={14} /> Set up two-step verification
+          </button>
+        </>
+      )}
+
+      {error ? (
+        <p className="admin-error" role="alert">
+          <CircleAlert size={13} /> {error}
+        </p>
+      ) : null}
+      {note ? <p className="small success-text">{note}</p> : null}
+      <p className="small muted">
+        Standard TOTP (SHA-1, 6 digits, 30 seconds). Losing the phone? Delete <code>.admin-totp.txt</code> and restart.
+      </p>
+    </section>
+  );
+}
+
 function SettingsTab() {
   const [data, setData] = useState<AdminSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1026,6 +1212,8 @@ function SettingsTab() {
           </div>
         </dl>
       </section>
+
+      <TwoFactorCard />
 
       <section className="card admin-card">
         <header className="admin-card__head">

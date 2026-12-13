@@ -3,6 +3,24 @@
 All notable changes are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
+## [1.2.3] — 2026-12-13
+
+### Added
+
+- **Two-step verification (TOTP) for the owner console**, implemented with the standard library
+  only (RFC 6238, SHA-1, 6 digits, 30 s), so Google Authenticator, Authy, 1Password, Bitwarden
+  and iOS Passwords all work. Enable it in **Settings → Two-step verification**: the panel shows
+  a base32 setup key (and the `otpauth://` URI), then asks for one code to confirm — nothing is
+  activated before a code proves the phone is synced.
+- The secret is stored in a git-ignored `.admin-totp.txt` (or `CHAINTRACE_ADMIN_TOTP_SECRET`), so
+  enabling needs no restart; turning it off requires a current code, so a stolen session alone
+  cannot weaken the login.
+- Code drift of ±30 s is accepted; an older code stops working once a newer window is used.
+- The owner audit gained a **second factor** check (pass with TOTP, warn without): 17 checks now.
+- Login throttling and the generic error message cover the code field too — a wrong code costs
+  an attempt and does not reveal that the password was right.
+- 6 new tests (122 total), including the RFC 6238 vectors.
+
 ## [1.2.2] — 2026-12-13
 
 ### Fixed
@@ -30,6 +48,9 @@ All notable changes are documented here. Format follows
 
 ### Changed
 
+- The login form no longer leaks the owner id through response time: the scrypt step runs
+  even when the username is wrong (a ~80 ms difference was measurable), with a test that
+  asserts the work always happens.
 - Client identity for throttling now prefers `CF-Connecting-IP` and the closest hop of
   `X-Forwarded-For`, so a spoofed header cannot rotate rate-limit buckets.
 

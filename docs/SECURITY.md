@@ -55,6 +55,27 @@ gitleaks, SELF-GUARD).
   probing the form.
 - **Brute force.** Five failed attempts per client within ten minutes lock that client for
   fifteen minutes; comparison is constant-time and the error never distinguishes causes.
+### Brute-force maths
+
+The launcher generates a 24-byte password: **32 characters from a 64-symbol alphabet
+(2^192)**. Each attempt also costs ~50 ms of scrypt on the server, and a client gets five
+attempts per fifteen minutes, so ~480 attempts per day per address.
+
+| Attacker | Attempts per second | Time to try every 32-character password |
+| --- | --- | --- |
+| One address with the lockout | 0.005 | ~4×10^52 years |
+| 10,000 addresses, no lockout | 500 | ~4×10^47 years |
+| A million GPUs at 10^9 guesses/s | 10^9 | ~2×10^41 years |
+
+Brute force is not the risk; a **short, reused or phished password** is. If you set
+`CHAINTRACE_ADMIN_KEY` by hand, use 16+ random characters, and turn on 2FA wherever the
+password is stored (the Render / Cloudflare dashboard).
+
+- **Second factor.** Optional TOTP (RFC 6238: SHA-1, 6 digits, 30 s) on top of the password,
+  enabled from the console in about a minute with no restart. The secret lives in a git-ignored
+  `.admin-totp.txt`; a wrong code costs an attempt and yields the same error as a wrong password.
+  Turning the factor off requires a current code. Losing the phone means deleting that file and
+  restarting — the one deliberate recovery path.
 - **One device.** A new sign-in replaces the active session nonce, so an old cookie stops
   working immediately. `CHAINTRACE_ADMIN_SINGLE_SESSION=0` relaxes this if you need
   multiple devices.

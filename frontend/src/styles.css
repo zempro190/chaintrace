@@ -2814,6 +2814,41 @@ table.data td strong {
   accent-color: var(--teal);
 }
 
+.admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.admin-secret {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 10px 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--border-strong, var(--border));
+  background: rgba(10, 14, 24, 0.55);
+}
+
+.admin-secret code {
+  font-size: 15px;
+  letter-spacing: 0.12em;
+  color: var(--teal);
+  word-break: break-all;
+}
+
+.success-text {
+  color: var(--low, #35e3c2);
+}
+
+.wrap-any {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
 .admin-error {
   display: inline-flex;
   align-items: center;

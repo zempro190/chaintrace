@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 from sqlalchemy import func, select
 
-from . import admin_auth, curated, selfaudit
+from . import admin_auth, totp, curated, selfaudit
 from .config import settings
 from .db import SessionLocal
 from .models import AdvisoryCache, Component, CustomAdvisory, Finding, Scan
@@ -62,6 +62,7 @@ def session_state(request: Request) -> dict:
         "ip_allowed": admin_auth.ip_allowed(_client(request)),
         "allowlist_size": len(admin_auth.allowed_ips()),
         "single_session": settings.admin_single_session,
+        "totp_required": totp.is_enabled(),
         "authenticated": payload is not None,
         "expires_at": (
             datetime.fromtimestamp(payload["exp"], tz=timezone.utc).isoformat()[:19] if payload else None
@@ -88,10 +89,14 @@ def login(request: Request, response: Response, payload: dict = Body(...)) -> di
     key_id = admin_auth.guard_login(request)
     username = str(payload.get("username") or payload.get("user") or "").strip()
     provided = str(payload.get("key") or payload.get("password") or "")
-    if not admin_auth.credentials_match(username, provided):
+    second = totp.load_secret()
+    code_ok = True
+    if second:
+        code_ok = totp.verify(second, str(payload.get("code") or payload.get("totp") or ""))
+    if not admin_auth.credentials_match(username, provided) or not code_ok:
         admin_auth.record_failure(key_id)
         state = admin_auth.throttle_state(key_id)
-        detail = "Wrong username or password."
+        detail = "Wrong username, password or code."
         if state.locked_for:
             detail = f"Too many attempts. Locked for {state.locked_for // 60 + 1} more minute(s)."
         raise HTTPException(status_code=401, detail=detail)
@@ -105,6 +110,69 @@ def login(request: Request, response: Response, payload: dict = Body(...)) -> di
         "expires_in": settings.admin_session_seconds,
         "single_session": settings.admin_single_session,
     }
+
+
+# ---------------------------------------------------------------------------
+# two-step verification (TOTP)
+# ---------------------------------------------------------------------------
+
+_PENDING_TOTP: dict[str, str] = {}
+
+
+@router.get("/totp")
+def totp_state(_: dict = Depends(admin_auth.require_admin)) -> dict:
+    return {
+        "enabled": totp.is_enabled(),
+        "account": settings.admin_user,
+        "issuer": "CHAINTRACE",
+        "digits": totp.DIGITS,
+        "period": totp.STEP_SECONDS,
+        "pending": bool(_PENDING_TOTP),
+    }
+
+
+@router.post("/totp/enroll")
+def totp_enroll(_: dict = Depends(admin_auth.require_admin)) -> dict:
+    """Generate a secret but do not activate it until the owner proves a code works."""
+    secret = totp.generate_secret()
+    _PENDING_TOTP["secret"] = secret
+    return {
+        "secret": secret,
+        "uri": totp.provisioning_uri(secret, settings.admin_user),
+        "account": settings.admin_user,
+        "issuer": "CHAINTRACE",
+        "digits": totp.DIGITS,
+        "period": totp.STEP_SECONDS,
+    }
+
+
+@router.post("/totp/confirm")
+def totp_confirm(payload: dict = Body(...), _: dict = Depends(admin_auth.require_admin)) -> dict:
+    secret = _PENDING_TOTP.get("secret")
+    if not secret:
+        raise HTTPException(status_code=400, detail="Start the setup first.")
+    if not totp.verify(secret, str(payload.get("code") or "")):
+        raise HTTPException(status_code=401, detail="That code is not valid. Check the phone clock and retry.")
+    path = totp.save_secret(secret)
+    _PENDING_TOTP.clear()
+    return {"enabled": True, "stored_in": str(path.name)}
+
+
+@router.post("/totp/cancel")
+def totp_cancel(_: dict = Depends(admin_auth.require_admin)) -> dict:
+    _PENDING_TOTP.clear()
+    return {"pending": False}
+
+
+@router.post("/totp/disable")
+def totp_disable(payload: dict = Body(default={}), _: dict = Depends(admin_auth.require_admin)) -> dict:
+    """Turning it off needs a current code, so a stolen session alone cannot weaken the login."""
+    secret = totp.load_secret()
+    if secret and not totp.verify(secret, str(payload.get("code") or "")):
+        raise HTTPException(status_code=401, detail="Enter the current 6-digit code to turn 2FA off.")
+    _PENDING_TOTP.clear()
+    totp.clear_secret()
+    return {"enabled": False}
 
 
 @router.post("/logout")
@@ -385,6 +453,9 @@ def settings_view(_: dict = Depends(admin_auth.require_admin)) -> dict:
             "admin_enabled": admin_auth.admin_enabled(),
             "admin_user": settings.admin_user,
             "single_session": settings.admin_single_session,
+            "totp_enabled": totp.is_enabled(),
+            "totp_digits": totp.DIGITS,
+            "totp_period": totp.STEP_SECONDS,
             "ip_allowlist": len(admin_auth.allowed_ips()),
             "session_hours": settings.admin_session_seconds // 3600,
             "cookie": admin_auth.cookie_flags_preview(),

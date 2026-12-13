@@ -125,6 +125,21 @@ Then in the browser:
 
 ---
 
+## 3a. Shipping a runnable build (GitHub Releases)
+
+The repository needs Node once to build the UI. If you want people to run CHAINTRACE with
+only Python, attach a zip that already contains `frontend/dist`:
+
+1. Zip the project with `node_modules`, `.venv`, `.git` and `*.db` excluded, and add
+   `START-HERE.txt` at the root (this repository ships the exact text in the release notes
+   of v1.2.1).
+2. GitHub → **Releases** → **Draft a new release** → tag `v1.2.1` → attach the zip →
+   publish.
+3. Link the release in the README under the badges: `Download the ready-to-run zip`.
+
+Users unzip it, double-click `start.bat`, and the UI is already built — the first run only
+installs Python packages. The console prints their owner id and generated admin password.
+
 ## 4. Updating later
 
 ```bash

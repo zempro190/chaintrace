@@ -65,6 +65,9 @@ CHAINTRACE is built around those four questions. The product is not "more findin
 Requirements: **Python 3.12+**, plus **Node.js 20+** the first time so the interface can be
 built (both start scripts do that step for you; `dist/` is a build artifact, not committed).
 
+**No Node installed?** Download the ready-to-run zip from the repository's **Releases** page
+(it ships the built interface), unzip, and double-click `start.bat` — only Python is needed.
+
 ### Windows — one click
 
 1. Double-click **`start.bat`** in the project folder.

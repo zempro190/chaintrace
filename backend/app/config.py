@@ -24,7 +24,7 @@ def _int(name: str, default: int) -> int:
 class Settings:
     app_name: str = "CHAINTRACE"
     tagline: str = "Explainable supply-chain risk intelligence"
-    version: str = "1.0.0"
+    version: str = "1.1.0"
 
     # --- storage -----------------------------------------------------------
     database_url: str = (
@@ -33,17 +33,24 @@ class Settings:
     )
 
     # --- input limits (untrusted input is bounded everywhere) --------------
-    max_upload_bytes: int = _int("CHAINTRACE_MAX_UPLOAD_BYTES", 1_000_000)   # 1 MB
-    max_text_chars: int = _int("CHAINTRACE_MAX_TEXT_CHARS", 1_500_000)
-    max_components: int = _int("CHAINTRACE_MAX_COMPONENTS", 4000)
-    max_findings: int = _int("CHAINTRACE_MAX_FINDINGS", 1500)
+    max_upload_bytes: int = _int("CHAINTRACE_MAX_UPLOAD_BYTES", 8_000_000)   # 8 MB
+    max_text_chars: int = _int("CHAINTRACE_MAX_TEXT_CHARS", 6_000_000)
+    max_components: int = _int("CHAINTRACE_MAX_COMPONENTS", 6000)
+    max_findings: int = _int("CHAINTRACE_MAX_FINDINGS", 2000)
+
+    # --- project archives (.zip of a repository) ---------------------------
+    archive_max_members: int = _int("CHAINTRACE_ARCHIVE_MAX_MEMBERS", 4000)
+    archive_max_uncompressed: int = _int("CHAINTRACE_ARCHIVE_MAX_UNCOMPRESSED", 60_000_000)  # 60 MB
+    archive_manifest_bytes: int = _int("CHAINTRACE_ARCHIVE_MANIFEST_BYTES", 4_000_000)       # 4 MB per manifest
+    archive_max_manifests: int = _int("CHAINTRACE_ARCHIVE_MAX_MANIFESTS", 40)
+    archive_ratio_limit: int = _int("CHAINTRACE_ARCHIVE_RATIO", 250)  # zip-bomb guard
 
     # --- advisory data -----------------------------------------------------
     osv_base_url: str = os.getenv("CHAINTRACE_OSV_URL", "https://api.osv.dev/v1")
     osv_timeout_seconds: float = float(os.getenv("CHAINTRACE_OSV_TIMEOUT", "15"))
     cache_ttl_hours: int = _int("CHAINTRACE_CACHE_TTL_HOURS", 24)
     advisory_batch_size: int = 120
-    advisory_detail_limit: int = 220
+    advisory_detail_limit: int = _int("CHAINTRACE_ADVISORY_DETAIL_LIMIT", 700)
 
     # --- abuse control -----------------------------------------------------
     scans_per_minute: int = _int("CHAINTRACE_SCANS_PER_MINUTE", 12)

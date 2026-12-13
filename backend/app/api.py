@@ -65,6 +65,12 @@ SUPPORTED_INPUTS = [
         "ecosystem": "npm",
         "note": "Ranges only. Add the lockfile for exact versions.",
     },
+    {
+        "kind": "project-archive",
+        "files": [".zip"],
+        "ecosystem": "mixed",
+        "note": "Every supported manifest inside the archive is parsed and merged into one graph.",
+    },
 ]
 
 
@@ -85,6 +91,8 @@ def meta() -> dict:
             "max_components": settings.max_components,
             "scans_per_minute": settings.scans_per_minute,
             "scans_per_hour": settings.scans_per_hour,
+            "archive_max_manifests": settings.archive_max_manifests,
+            "archive_max_uncompressed": settings.archive_max_uncompressed,
         },
         "data_source": {
             "name": "OSV",
@@ -100,11 +108,12 @@ def meta() -> dict:
 # scans
 # ---------------------------------------------------------------------------
 
-async def _read_scan_request(request: Request) -> tuple[str, str, str | None]:
+async def _read_scan_request(request: Request) -> tuple[str, str, str | None, bytes | None]:
     content_type = (request.headers.get("content-type") or "").lower()
     filename = ""
     project_name: str | None = None
     text = ""
+    archive: bytes | None = None
 
     if "multipart/form-data" in content_type:
         form = await request.form()
@@ -115,8 +124,17 @@ async def _read_scan_request(request: Request) -> tuple[str, str, str | None]:
             filename = getattr(upload, "filename", "") or "upload.txt"
             data: bytes = await upload.read(settings.max_upload_bytes + 1)
             if len(data) > settings.max_upload_bytes:
-                raise HTTPException(status_code=413, detail="File is larger than the supported limit.")
-            text = _decode(data)
+                raise HTTPException(
+                    status_code=413,
+                    detail=(
+                        "File is larger than the supported limit "
+                        f"({settings.max_upload_bytes // 1_000_000} MB)."
+                    ),
+                )
+            if filename.lower().endswith(".zip") or data[:4] == b"PK":
+                archive = data
+            else:
+                text = _decode(data)
         elif isinstance(raw_content, str) and raw_content.strip():
             filename = str(form.get("filename") or "") or "pasted.txt"
             text = raw_content[: settings.max_text_chars]
@@ -142,9 +160,9 @@ async def _read_scan_request(request: Request) -> tuple[str, str, str | None]:
             raise HTTPException(status_code=400, detail="`content` must be a non-empty string.")
         text = raw[: settings.max_text_chars]
 
-    if not text.strip():
+    if archive is None and not text.strip():
         raise HTTPException(status_code=400, detail="Input is empty.")
-    return filename, text, project_name
+    return filename, text, project_name, archive
 
 
 def _decode(data: bytes) -> str:
@@ -159,7 +177,7 @@ def _decode(data: bytes) -> str:
 @router.post("/scans", status_code=201)
 async def create_scan(request: Request, session: str = Depends(session_id)):
     check_scan_rate(request)
-    filename, text, project_name = await _read_scan_request(request)
+    filename, text, project_name, archive = await _read_scan_request(request)
 
     def work() -> dict:
         with scan_slot():
@@ -171,6 +189,7 @@ async def create_scan(request: Request, session: str = Depends(session_id)):
                     filename=filename or "pasted.txt",
                     text=text,
                     project_name=project_name,
+                    archive=archive,
                 )
                 return serialise_scan(db, scan)
             finally:

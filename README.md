@@ -7,7 +7,7 @@ CHAINTRACE reads your lockfile, correlates exact versions with OSV advisories, m
 [![CI](https://github.com/YOUR-USERNAME/chaintrace/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR-USERNAME/chaintrace/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.12%2B-3776AB)
 ![React](https://img.shields.io/badge/react-19-61DAFB)
-![Tests](https://img.shields.io/badge/tests-63%20passing-35e3c2)
+![Tests](https://img.shields.io/badge/tests-82%20passing-35e3c2)
 ![License](https://img.shields.io/badge/license-MIT-35e3c2)
 
 ![CHAINTRACE overview](docs/screenshots/02-overview.png)
@@ -32,6 +32,8 @@ CHAINTRACE is built around those four questions. The product is not "more findin
 | Capability | Detail |
 | --- | --- |
 | **Dependency parsing** | `package-lock.json` (v1/v2/v3), `package.json`, `requirements.txt` — direct, dev and transitive packages with real graph edges |
+| **Whole-project archives** | Drop a `.zip` of the repository: every supported manifest inside is parsed and merged into one dependency graph |
+| **Fix plans** | Each finding carries an ordered, copy-pasteable remediation plan (upgrade, override, contain, remove) with an effort estimate |
 | **Advisory correlation** | Exact-version queries against the OSV API, with a 24-hour cache and a dated offline snapshot fallback |
 | **Malicious packages** | OSV `MAL-*` records are reported as **critical**: they publish no CVSS, and "this release is malware" outranks any score |
 | **Explainable risk** | 0–100 priority score built from five named, printable factors (see below) |
@@ -197,10 +199,14 @@ Individual *advisory* severity and the *priority* score are deliberately separat
 | `package-lock.json` / `npm-shrinkwrap.json` | npm | Exact versions + full transitive tree |
 | `package.json` | npm | Declared ranges only — lower confidence |
 | `requirements.txt` | PyPI | Pinned versions exact; ranges lower confidence; flat list |
+| `.zip` of a project | mixed | Every manifest inside is parsed and merged; entry count, size and expansion ratio are bounded |
 
-Defaults (all environment-overridable): 1 MB upload, 4,000 components, 12 scans/minute, 120 scans/hour, 3 concurrent scans.
+Defaults (all environment-overridable): **8 MB** upload, **6,000** components, **2,000** findings,
+**700** advisory details per scan, 40 manifests per archive, 12 scans/minute, 120 scans/hour,
+3 concurrent scans.
 
-**Not supported yet:** ZIP uploads, repository URLs, Poetry/pnpm/yarn, Maven/Go/Cargo, transitive Python resolution.
+**Not supported yet:** repository URLs, Poetry/pnpm/yarn, Maven/Go/Cargo, transitive Python
+resolution.
 
 ---
 
@@ -244,7 +250,7 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-63 tests covering parser correctness (including a v1 lockfile and malformed input), CVSS math, risk-score determinism, SBOM validation, authorization between sessions, upload limits, and the SELF-GUARD checks. See [`docs/TESTING.md`](docs/TESTING.md).
+82 tests covering parser correctness (including a v1 lockfile and malformed input), CVSS math, risk-score determinism, SBOM validation, authorization between sessions, upload limits, and the SELF-GUARD checks. See [`docs/TESTING.md`](docs/TESTING.md).
 
 ---
 
@@ -306,6 +312,8 @@ or record a 40-second demo video.
 Honest list, not a wish list:
 
 - Python `requirements.txt` is flat: transitive packages are invisible, so the graph is a star for PyPI.
+- A `.zip` merges manifests; it does not invent edges between them, and non-manifest files
+  (licences, source) are not read.
 - Range-only matches (`^4.17.0`, `>=2.0`) carry lower confidence by design.
 - Severity depends on the advisory publishing a CVSS v3 vector; otherwise the source label is used.
 - `what-if` assumes no other package pins a different version.
@@ -319,7 +327,7 @@ Honest list, not a wish list:
 - No accounts yet — one browser session owns its scans.
 - No background jobs: scans run in the request and are capped by time and size.
 
-Planned: ZIP/repository intake with worker isolation, scheduled re-scans with advisory diffs, accounts/teams, licence and secret analysis inside scanned projects, more ecosystems.
+Planned: repository URLs with worker isolation, scheduled re-scans with advisory diffs, accounts/teams, licence and secret analysis inside scanned projects, more ecosystems.
 
 ---
 

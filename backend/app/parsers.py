@@ -11,8 +11,10 @@ Rules that matter for safety:
 
 from __future__ import annotations
 
+import io
 import json
 import re
+import zipfile
 from dataclasses import dataclass, field
 
 from .config import settings
@@ -480,3 +482,126 @@ def compute_depths(result: ParseResult) -> ParseResult:
 
 def build_result(filename: str, text: str) -> ParseResult:
     return compute_depths(parse_content(filename, text))
+
+
+# ---------------------------------------------------------------------------
+# project archives: one .zip containing many manifests
+# ---------------------------------------------------------------------------
+
+_ARCHIVE_MANIFEST_NAMES = {
+    "package-lock.json",
+    "npm-shrinkwrap.json",
+    "package.json",
+}
+_ARCHIVE_MANIFEST_SUFFIXES = ("requirements.txt", "requirements-dev.txt", "requirements.in",
+                              "dev-requirements.txt", "constraints.txt")
+
+
+def _archive_member_is_manifest(name: str) -> bool:
+    base = name.rsplit("/", 1)[-1].lower()
+    if base in _ARCHIVE_MANIFEST_NAMES or base in _ARCHIVE_MANIFEST_SUFFIXES:
+        return True
+    return base.startswith("requirements") and base.endswith(".txt")
+
+
+def parse_archive(blob: bytes, archive_name: str = "project.zip") -> ParseResult:
+    """Parse every supported manifest inside a .zip and merge the graphs.
+
+    Safety: the archive is never extracted to disk, member count, per-file size and
+    total uncompressed size are bounded, and a suspicious expansion ratio is rejected
+    before anything is decompressed.
+    """
+    if not blob:
+        raise ParseError("The archive is empty.")
+
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(blob))
+    except zipfile.BadZipFile as exc:
+        raise ParseError("That file is not a valid .zip archive.") from exc
+
+    with archive:
+        members = [item for item in archive.infolist() if not item.is_dir()]
+        if len(members) > settings.archive_max_members:
+            raise ParseError(
+                f"Archive has {len(members)} entries; the limit is {settings.archive_max_members}."
+            )
+
+        uncompressed = sum(max(0, item.file_size) for item in members)
+        if uncompressed > settings.archive_max_uncompressed:
+            raise ParseError(
+                f"Archive expands to {uncompressed / 1_000_000:.1f} MB; "
+                f"the limit is {settings.archive_max_uncompressed / 1_000_000:.0f} MB."
+            )
+        compressed = sum(max(1, item.compress_size) for item in members)
+        if uncompressed > 2_000_000 and uncompressed / compressed > settings.archive_ratio_limit:
+            raise ParseError(
+                "Archive expands far more than its size suggests (possible zip bomb)."
+            )
+
+        manifests = [item for item in members if _archive_member_is_manifest(item.filename)]
+        if not manifests:
+            raise ParseError(
+                "No supported manifest inside the archive. Include package-lock.json, "
+                "package.json or requirements.txt."
+            )
+        if len(manifests) > settings.archive_max_manifests:
+            manifests = manifests[: settings.archive_max_manifests]
+
+        merged = ParseResult(kind="project-archive", ecosystem="mixed", root_name="Project archive")
+        components: dict[str, ParsedComponent] = {}
+        edges: set[tuple[str, str]] = set()
+        scanned: list[str] = []
+        ecosystems: set[str] = set()
+
+        for item in manifests:
+            if item.file_size > settings.archive_manifest_bytes:
+                merged.warnings.append(
+                    f"Skipped {item.filename}: larger than "
+                    f"{settings.archive_manifest_bytes // 1_000_000} MB."
+                )
+                continue
+            try:
+                raw = archive.read(item)
+                text = raw.decode("utf-8-sig", errors="strict")
+            except (UnicodeDecodeError, OSError, RuntimeError, zipfile.BadZipFile) as exc:
+                merged.warnings.append(f"Skipped {item.filename}: could not read it ({type(exc).__name__}).")
+                continue
+
+            try:
+                part = parse_content(item.filename, text)
+            except ParseError as exc:
+                merged.warnings.append(f"Skipped {item.filename}: {exc}")
+                continue
+
+            scanned.append(item.filename)
+            ecosystems.add(part.ecosystem)
+            for component in part.components:
+                components.setdefault(component.key, component)
+            for parent, child in part.edges:
+                edges.add((ROOT_KEY, child) if parent == ROOT_KEY else (parent, child))
+
+        if not scanned:
+            raise ParseError(
+                "No readable manifest was found in the archive "
+                "(expected package-lock.json, package.json or requirements.txt)."
+            )
+
+        merged.components = list(components.values())
+        merged.edges = sorted(edges)
+        merged.warnings.append(
+            "Scanned " + str(len(scanned)) + " file(s): " + ", ".join(scanned[:12])
+            + ("…" if len(scanned) > 12 else "")
+        )
+        if len(ecosystems) > 1:
+            merged.ecosystem = "mixed"
+        elif ecosystems:
+            merged.ecosystem = next(iter(ecosystems))
+        merged.root_name = archive_name.rsplit("/", 1)[-1].rsplit("\\", 1)[-1] or "Project archive"
+        return _finalise(compute_depths(merged))
+
+
+def build_any(filename: str, text: str = "", blob: bytes | None = None) -> ParseResult:
+    """Entry point used by the API: archive bytes or plain text."""
+    if blob is not None:
+        return parse_archive(blob, filename)
+    return build_result(filename, text)

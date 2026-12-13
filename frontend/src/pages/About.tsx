@@ -16,6 +16,8 @@ const FACTORS = [
 
 const IMPLEMENTED = [
   "Lockfile + manifest parsing for npm and PyPI",
+  "Whole-project .zip intake with bounded, in-memory parsing",
+  "Per-finding remediation plan with exact commands",
   "Exact-version and range-based OSV correlation with caching",
   "Five-factor explainable risk score",
   "Dependency graph with depth, fan-in and path evidence",
@@ -29,7 +31,7 @@ const IMPLEMENTED = [
 const PLANNED = [
   "Accounts and shared team workspaces",
   "Scheduled re-scans with new-advisory diffs",
-  "ZIP / repository-URL intake (needs worker isolation)",
+  "Repository-URL intake (needs worker isolation)",
   "Additional ecosystems (Maven, Go modules, Cargo)",
   "Licence and secret analysis inside scanned projects",
 ];

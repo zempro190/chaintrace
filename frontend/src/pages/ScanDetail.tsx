@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import {
   ArrowLeft,
   ClipboardCheck,
+  Copy,
   Download,
   ExternalLink,
   FileJson,
@@ -420,6 +421,8 @@ function FindingDrawer({
   onClose: () => void;
   onSimulate: (version: string) => void;
 }) {
+  const [copiedCmd, setCopiedCmd] = useState<number | null>(null);
+
   return (
     <Drawer
       title={finding.summary}
@@ -501,6 +504,53 @@ function FindingDrawer({
             <dd>{finding.dependents}</dd>
           </div>
         </dl>
+      </div>
+
+      <div className="drawer-section">
+        <div className="row row--between" style={{ marginBottom: 10 }}>
+          <h4 style={{ margin: 0 }}>How to fix it</h4>
+          <span
+            className={`tag tag--${finding.remediation.effort === "low" ? "pass" : finding.remediation.effort === "high" ? "fail" : "warn"}`}
+          >
+            {finding.remediation.effort} effort
+          </span>
+        </div>
+        <p className="muted" style={{ fontSize: 12.5, marginTop: 0 }}>
+          {finding.remediation.summary}
+        </p>
+        <ol className="fix-steps">
+          {finding.remediation.steps.map((step, index) => (
+            <li key={`${step.title}-${index}`} className="fix-step">
+              <span className="fix-step__index">{index + 1}</span>
+              <div className="fix-step__body">
+                <b>{step.title}</b>
+                <p>{step.detail}</p>
+                {step.command ? (
+                  <div className="fix-step__cmd">
+                    <code>{step.command}</code>
+                    <button
+                      type="button"
+                      className="icon-btn icon-btn--sm"
+                      aria-label={`Copy command: ${step.title}`}
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(step.command ?? "");
+                        setCopiedCmd(index);
+                        window.setTimeout(() => setCopiedCmd(null), 1600);
+                      }}
+                    >
+                      {copiedCmd === index ? <ClipboardCheck size={13} /> : <Copy size={13} />}
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            </li>
+          ))}
+        </ol>
+        {finding.remediation.caveat ? (
+          <p className="fix-caveat">
+            <Info size={12} /> {finding.remediation.caveat}
+          </p>
+        ) : null}
       </div>
 
       <div className="drawer-section">

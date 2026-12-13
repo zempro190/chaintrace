@@ -27,7 +27,8 @@ FastAPI  ── middleware: body limit → security headers
 
 1. **Intake** — multipart upload or JSON body. The body is size-capped before decoding,
    NUL bytes are rejected as binary, and UTF-8 decoding is strict.
-2. **Parse** — `build_result()` detects the format (filename first, then content only for
+2. **Parse** — `build_any()` (or `parse_archive()` for a `.zip`, which merges every manifest
+   inside) detects the format (filename first, then content only for
    `.txt`/pasted input), extracts components and graph edges, and computes depth by BFS
    from the project root. Nothing is executed or installed.
 3. **Correlate** — `AdvisoryService.lookup()` batches queries to `POST /v1/querybatch`,
@@ -37,9 +38,12 @@ FastAPI  ── middleware: body limit → security headers
 4. **Score** — for every (component, advisory) pair, `risk.assess()` produces the 0–100
    priority score and the five factors. Graph facts (fan-in, top-level reachability,
    shortest path) come from `graphutil`.
-5. **Persist** — scan, components, edges and findings are written in one transaction.
+5. **Plan** — `remediation.plan()` turns each finding into ordered steps from facts already
+   held (ecosystem, installed version, first fixed release, direct/transitive, path). It is
+   derived at read time, so it never goes stale relative to the evidence.
+6. **Persist** — scan, components, edges and findings are written in one transaction.
    Findings are ranked; the top 1,500 are kept if a scan is enormous.
-6. **Read** — `serialise_scan()` rebuilds the DTO from stored rows, so a report is always
+7. **Read** — `serialise_scan()` rebuilds the DTO from stored rows, so a report is always
    reproducible from the record it belongs to.
 
 ## Data model

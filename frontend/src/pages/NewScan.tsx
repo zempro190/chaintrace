@@ -48,8 +48,8 @@ export function NewScan() {
     setError(null);
     if (!next) return;
     const lower = next.name.toLowerCase();
-    if (!lower.endsWith(".json") && !lower.endsWith(".txt")) {
-      setError("Use requirements.txt, package.json or package-lock.json.");
+    if (!lower.endsWith(".json") && !lower.endsWith(".txt") && !lower.endsWith(".zip")) {
+      setError("Use requirements.txt, package.json, package-lock.json or a .zip of the project.");
       return;
     }
     if (meta && next.size > meta.limits.max_upload_bytes) {
@@ -173,16 +173,16 @@ export function NewScan() {
                   <div className="dropzone__icon">
                     {file ? <CheckCircle2 size={22} /> : <UploadCloud size={22} />}
                   </div>
-                  <h3>{file ? file.name : "Drop package-lock.json or requirements.txt"}</h3>
+                  <h3>{file ? file.name : "Drop a lockfile, or a .zip of the whole project"}</h3>
                   <p>
                     {file
                       ? `${bytes(file.size)} · ready to scan`
-                      : "Click to browse. package.json works too, with lower-confidence range matches."}
+                      : "Click to browse. Add a .zip to scan every manifest in the repo at once; package.json alone gives lower-confidence range matches."}
                   </p>
                   <input
                     ref={inputRef}
                     type="file"
-                    accept=".json,.txt,application/json,text/plain"
+                    accept=".json,.txt,.zip,application/json,text/plain,application/zip"
                     hidden
                     onChange={(event) => pickFile(event.target.files?.[0] ?? null)}
                   />

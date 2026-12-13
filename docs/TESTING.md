@@ -7,7 +7,7 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-63 tests, no network required. The suite pins its own SQLite file, disables demo seeding
+82 tests, no network required. The suite pins its own SQLite file, disables demo seeding
 and replaces the OSV client with a deterministic fake, so results never depend on the
 internet or on advisory data changing.
 
@@ -21,6 +21,8 @@ internet or on advisory data changing.
 | Risk model | `test_risk.py` | Determinism, direct > transitive, missing fix raises priority, blast radius, confidence discount, band thresholds, project aggregation |
 | SBOM | `test_sbom.py` | purl encoding (including `@scope/pkg`), structural validity, advisories without CVSS, broken reference detection |
 | API | `test_api.py` | Health/meta, scan creation, session isolation, object-level authorization on all exports, what-if, multipart upload, 413/415/422 paths, delete, overview aggregates, security headers |
+| Project archives | `test_archive.py` | Merges every manifest in a zip, dedupes components, rejects non-archives, zip bombs, too many entries, unreadable members |
+| Remediation plans | `test_remediation.py` | Direct upgrade, PyPI command shape, transitive parent vs override, no-fix containment, malicious removal, range-only caveat, dev scope |
 | SELF-GUARD | `test_selfguard.py` | Secret scan detects and redacts, config checks emit evidence, all five checks are returned |
 
 ## Fixtures

@@ -3,6 +3,26 @@
 All notable changes are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
+## [1.1.0] — 2026-12-11
+
+### Added
+
+- **Whole-project archives.** A `.zip` upload is parsed in memory: every `package-lock.json`,
+  `package.json` and `requirements*.txt` inside is parsed and merged into one dependency
+  graph. Bounded by entry count (4,000), per-manifest size (4 MB), manifests per archive (40),
+  total uncompressed size (60 MB) and a compression-ratio guard against zip bombs. Nothing is
+  extracted to disk and nothing is executed.
+- **Remediation plans.** Every finding now carries an ordered plan — upgrade, override,
+  contain, or remove — with the exact command, an effort estimate (`low`/`medium`/`high`) and
+  a caveat when the recommendation is weaker (range-only match, no published fix, malicious
+  release). Rendered in the evidence drawer with per-step copy buttons.
+- **Larger limits.** 8 MB upload (was 1 MB), 6,000 components (was 4,000), 2,000 findings
+  (was 1,500), and the advisory-detail cap raised from 220 to 700 so large projects are not
+  silently truncated.
+- 15 new tests (82 total): archive merging, dedupe, zip-bomb and entry limits, unreadable
+  members, remediation shapes for direct/transitive/no-fix/malicious/PyPI cases, and a
+  zip-upload API test.
+
 ## [1.0.0] — 2026-12-11
 
 First complete release.

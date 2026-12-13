@@ -16,7 +16,8 @@ from sqlalchemy import delete, select
 from . import cvss, graphutil, risk
 from .advisories import AdvisoryService
 from .models import Component, Edge, Finding, Scan
-from .parsers import ROOT_KEY, ParseResult, build_result
+from .parsers import ROOT_KEY, ParseResult, build_any, build_result
+from . import remediation
 from .sbom import build_sbom
 
 MAX_PROJECT_NAME = 120
@@ -44,12 +45,13 @@ def run_scan(
     *,
     session_id: str,
     filename: str,
-    text: str,
+    text: str = "",
     project_name: str | None = None,
     is_demo: bool = False,
+    archive: bytes | None = None,
 ) -> Scan:
     started = time.perf_counter()
-    parsed: ParseResult = build_result(filename, text)
+    parsed: ParseResult = build_any(filename, text, archive)
 
     service = AdvisoryService(db)
     hits, meta = service.lookup(parsed.components)
@@ -203,6 +205,19 @@ def _finding_dto(finding: Finding, component: Component | None) -> dict:
         "dependency_path": finding.dependency_path or [],
         "is_direct": finding.is_direct,
         "dependents": finding.dependents,
+        "remediation": remediation.plan(
+            package=component.name if component else finding.component_key,
+            installed=component.version if component else None,
+            ecosystem=component.ecosystem if component else None,
+            fixed_version=finding.fixed_version,
+            is_direct=finding.is_direct,
+            dependents=finding.dependents,
+            path_names=finding.dependency_path or [],
+            confidence=finding.confidence,
+            malicious=finding.advisory_id.upper().startswith("MAL-"),
+            advisory_id=finding.advisory_id,
+            scope=component.scope if component else "unknown",
+        ).as_dict(),
     }
 
 

@@ -7,6 +7,7 @@ import {
   GitBranch,
   Layers,
   Lock,
+  Package,
   ScanLine,
   ShieldCheck,
   Sparkles,
@@ -33,6 +34,11 @@ const FEATURES = [
     text: "Export a standard inventory of the components that produced the findings — and the exporter checks its own references before download.",
   },
   {
+    icon: Package,
+    title: "Fix plans you can paste",
+    text: "Every finding ends with an ordered plan: exact upgrade command, the parent to bump when it is transitive, an override when it is not, or contain-and-watch when no patch exists.",
+  },
+  {
     icon: GitBranch,
     title: "What-if upgrades",
     text: "Compare a proposed version against current findings before touching your code. Labelled as an estimate, because pins elsewhere still matter.",
@@ -50,7 +56,7 @@ const FEATURES = [
 ];
 
 const STEPS = [
-  { title: "Drop a manifest", text: "package-lock.json, package.json or requirements.txt. Lockfiles give exact versions." },
+  { title: "Drop a manifest or a .zip", text: "package-lock.json, package.json, requirements.txt — or a .zip of the whole repository, every manifest merged into one graph." },
   { title: "Parse dependencies", text: "Direct and transitive packages are extracted with their depth and declared range." },
   { title: "Correlate advisories", text: "Versions are matched against OSV; the scan records the source and the query time." },
   { title: "Score & explain", text: "Findings are ranked by evidence and blast radius, then exported as SBOM and report." },

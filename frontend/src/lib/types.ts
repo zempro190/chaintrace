@@ -1,5 +1,18 @@
 export type Severity = "critical" | "high" | "medium" | "low" | "info" | "unknown" | "none";
 
+export type FixStep = {
+  title: string;
+  detail: string;
+  command: string | null;
+};
+
+export type Remediation = {
+  summary: string;
+  effort: "low" | "medium" | "high";
+  steps: FixStep[];
+  caveat: string | null;
+};
+
 export type RiskFactor = {
   key: string;
   label: string;
@@ -33,6 +46,7 @@ export type Finding = {
   dependency_path: string[];
   is_direct: boolean;
   dependents: number;
+  remediation: Remediation;
   scan_id?: string;
   project_name?: string;
 };

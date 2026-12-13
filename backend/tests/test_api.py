@@ -19,7 +19,12 @@ def test_health_and_meta(client):
 
     meta = client.get("/api/meta")
     body = meta.json()
-    assert {item["kind"] for item in body["inputs"]} == {"npm-lockfile", "pip-requirements", "npm-manifest"}
+    assert {item["kind"] for item in body["inputs"]} == {
+        "npm-lockfile",
+        "pip-requirements",
+        "npm-manifest",
+        "project-archive",
+    }
     assert body["limits"]["max_upload_bytes"] > 0
     assert "not proof" in body["disclaimer"]
 
@@ -174,3 +179,30 @@ def test_security_headers_present(client):
 
 def test_scans_endpoint_rejects_unknown_scan_id(client):
     assert client.get("/api/scans/does-not-exist", headers=SESSION).status_code == 404
+
+
+def test_zip_project_upload_scans_every_manifest(client) -> None:
+    import io
+    import zipfile
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2] / "sample-projects"
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.write(root / "acme-web" / "package-lock.json", "web/package-lock.json")
+        archive.write(root / "data-pipeline" / "requirements.txt", "etl/requirements.txt")
+    buffer.seek(0)
+
+    response = client.post(
+        "/api/scans",
+        files={"file": ("project.zip", buffer.getvalue(), "application/zip")},
+        data={"project_name": "monorepo"},
+        headers={"X-ChainTrace-Session": "zip-session"},
+    )
+    assert response.status_code in {200, 201}, response.text
+    payload = response.json()
+    assert payload["kind"] == "project-archive"
+    ecosystems = {component["ecosystem"] for component in payload["components"]}
+    assert ecosystems == {"npm", "PyPI"}
+    assert any("Scanned" in warning for warning in payload["summary"]["warnings"])
+    assert payload["findings"][0]["remediation"]["steps"]

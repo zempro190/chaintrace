@@ -272,22 +272,34 @@ Interactive docs: `/api/docs`.
 
 ## Deploy
 
-The app is a single service: FastAPI serves the built React bundle, so there is one URL and no CORS.
+The app is a single service: FastAPI serves the built React bundle, so there is one URL and
+no CORS. Full runbook with screenshots-worth of detail: [`docs/DEPLOY.md`](docs/DEPLOY.md).
 
-**Render (free tier)**
+**GitHub**
 
-1. Push this repository to GitHub.
-2. Render → **New Web Service** → connect the repo.
-3. Settings:
-   - **Root directory:** `backend`
-   - **Build command:** `pip install -r requirements.txt && cd ../frontend && npm install && npm run build && cd ../backend`
-   - **Start command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
-   - **Health check path:** `/api/health`
-4. Optional: create a Render PostgreSQL instance and set `CHAINTRACE_DATABASE_URL` to its connection string (SQLAlchemy uses it automatically; SQLite is the default).
+```bash
+git remote add origin https://github.com/YOUR-USERNAME/chaintrace.git
+git push -u origin main
+```
 
-Free instances sleep after inactivity — open the URL once before sharing it, or record a 40-second demo video.
+Create the repository **empty** (no README, no licence) so the first push does not conflict,
+then replace `YOUR-USERNAME` in this file and set the repo description, topics and website.
 
----
+**Render (free tier)** — New Web Service → connect the repo:
+
+| Field | Value |
+| --- | --- |
+| Root directory | `backend` |
+| Build command | `pip install -r requirements.txt && cd ../frontend && npm install && npm run build && cd ../backend` |
+| Start command | `uvicorn app.main:app --host 0.0.0.0 --port $PORT` |
+| Health check path | `/api/health` |
+
+Optional: a Render PostgreSQL instance plus `CHAINTRACE_DATABASE_URL`
+(`postgresql+psycopg://…`) so scans survive redeploys; SQLite is the default and is wiped
+on each deploy.
+
+Free instances sleep after ~15 minutes of inactivity — open the URL once before sharing it,
+or record a 40-second demo video.
 
 ## Limitations and roadmap
 

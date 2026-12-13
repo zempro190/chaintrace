@@ -12,10 +12,11 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from .admin_api import router as admin_router
+from . import api
 from .api import router
 from .config import settings
 from .db import init_db
@@ -66,6 +67,12 @@ app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_text_chars + 1024 * 1024)
 app.include_router(router)
 app.include_router(admin_router)
+
+
+@app.get("/.well-known/security.txt", include_in_schema=False, response_class=PlainTextResponse)
+def root_security_txt() -> str:
+    """RFC 9116 lives at the root, not under /api."""
+    return api.security_txt()
 
 DIST = Path(settings.frontend_dist)
 

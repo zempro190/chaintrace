@@ -11,6 +11,7 @@ Rules that matter for safety:
 
 from __future__ import annotations
 
+import fnmatch
 import io
 import json
 import re
@@ -504,6 +505,76 @@ def _archive_member_is_manifest(name: str) -> bool:
     return base.startswith("requirements") and base.endswith(".txt")
 
 
+IGNORE_FILE = ".chaintraceignore"
+
+
+def _ignore_patterns(text: str) -> list[str]:
+    patterns: list[str] = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        patterns.append(line.lstrip("./"))
+    return patterns[:200]
+
+
+def _is_ignored(path: str, patterns: list[str]) -> bool:
+    """Small, predictable subset of ignore syntax: `dir/`, `**/x`, `*.ext`, exact paths."""
+    candidate = path.replace("\\", "/").lstrip("./")
+    parts = candidate.split("/")
+    for pattern in patterns:
+        negate = pattern.startswith("!")
+        raw = pattern[1:] if negate else pattern
+        if raw.endswith("/"):
+            prefix = raw.rstrip("/")
+            hit = candidate == prefix or candidate.startswith(prefix + "/") or f"/{prefix}/" in f"/{candidate}/"
+            if hit and not negate:
+                return True
+            continue
+        if any(ch in raw for ch in "*?["):
+            if fnmatch.fnmatch(candidate, raw) or fnmatch.fnmatch(parts[-1], raw):
+                if not negate:
+                    return True
+            continue
+        if candidate == raw or candidate.startswith(raw + "/") or f"/{raw}/" in f"/{candidate}/":
+            if not negate:
+                return True
+    return False
+
+
+def _reconcile_versions(components: dict[str, "ParsedComponent"]) -> tuple[dict[str, "ParsedComponent"], dict[str, str]]:
+    """Fold `name@unknown` manifest entries into the entry that has a resolved version.
+
+    Without this, uploading package.json next to package-lock.json produced two components per
+    package: the lockfile one (exact version) and the manifest one (no version), and every
+    advisory was attached to the versionless copy, so ranges matched everything.
+    """
+    groups: dict[tuple[str, str], list[ParsedComponent]] = {}
+    for component in components.values():
+        groups.setdefault((component.ecosystem, component.name.lower()), []).append(component)
+
+    remap: dict[str, str] = {}
+    for group in groups.values():
+        resolved = [item for item in group if item.version]
+        unresolved = [item for item in group if not item.version]
+        if not resolved or not unresolved:
+            continue
+        target = sorted(resolved, key=lambda item: (item.version_source != "lockfile", item.key))[0]
+        for component in unresolved:
+            remap[component.key] = target.key
+            if component.declared and not target.declared:
+                target.declared = component.declared
+            target.depth = min(target.depth, component.depth)
+            if component.scope == "dev":
+                target.scope = "dev"
+            elif not target.scope:
+                target.scope = component.scope
+
+    for key in remap:
+        components.pop(key, None)
+    return components, remap
+
+
 def parse_archive(blob: bytes, archive_name: str = "project.zip") -> ParseResult:
     """Parse every supported manifest inside a .zip and merge the graphs.
 
@@ -538,7 +609,20 @@ def parse_archive(blob: bytes, archive_name: str = "project.zip") -> ParseResult
                 "Archive expands far more than its size suggests (possible zip bomb)."
             )
 
-        manifests = [item for item in members if _archive_member_is_manifest(item.filename)]
+        ignore_patterns: list[str] = []
+        for item in members:
+            if item.filename.rsplit("/", 1)[-1] == IGNORE_FILE and item.file_size <= 200_000:
+                try:
+                    ignore_patterns = _ignore_patterns(archive.read(item).decode("utf-8-sig", errors="replace"))
+                except (OSError, RuntimeError, zipfile.BadZipFile):
+                    ignore_patterns = []
+                break
+
+        manifests = [
+            item
+            for item in members
+            if _archive_member_is_manifest(item.filename) and not _is_ignored(item.filename, ignore_patterns)
+        ]
         if not manifests:
             raise ParseError(
                 "No supported manifest inside the archive. Include package-lock.json, "
@@ -586,8 +670,27 @@ def parse_archive(blob: bytes, archive_name: str = "project.zip") -> ParseResult
                 "(expected package-lock.json, package.json or requirements.txt)."
             )
 
-        merged.components = list(components.values())
-        merged.edges = sorted(edges)
+        reconciled, remapped = _reconcile_versions(components)
+        merged.components = list(reconciled.values())
+        if remapped:
+            merged.warnings.append(
+                f"Merged {len(remapped)} manifest entr"
+                + ("y" if len(remapped) == 1 else "ies")
+                + " with the version resolved by a lockfile."
+            )
+        if ignore_patterns:
+            merged.warnings.append(
+                f"Honoured {IGNORE_FILE}: " + ", ".join(ignore_patterns[:6])
+                + ("…" if len(ignore_patterns) > 6 else "")
+            )
+        unresolved = sum(1 for component in merged.components if not component.version)
+        if unresolved:
+            merged.warnings.append(
+                f"{unresolved} component(s) have no resolved version, so advisory ranges count as "
+                "matched with low confidence."
+            )
+        final_edges = {(parent, remapped.get(child, child)) for parent, child in edges}
+        merged.edges = sorted(edge for edge in final_edges if edge[0] != edge[1])
         merged.warnings.append(
             "Scanned " + str(len(scanned)) + " file(s): " + ", ".join(scanned[:12])
             + ("…" if len(scanned) > 12 else "")

@@ -1,0 +1,4 @@
+# Demo fixtures ship deliberately old, vulnerable versions so the sample scans
+# have something to find. They are not part of the application's runtime.
+# Delete this file if you want to see how CHAINTRACE rates those fixtures.
+sample-projects/

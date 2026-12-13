@@ -10,10 +10,11 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
@@ -73,6 +74,23 @@ SUPPORTED_INPUTS = [
     },
 ]
 
+
+@router.get("/.well-known/security.txt", include_in_schema=False, response_class=PlainTextResponse)
+def security_txt() -> str:
+    """RFC 9116 contact point for anyone who wants to report a problem."""
+    from .config import settings as cfg
+
+    expires = (datetime.now(timezone.utc) + timedelta(days=180)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    homepage = cfg.security_contact.split("/security/")[0]
+    if not homepage.startswith("http"):
+        homepage = "https://github.com/YOUR-USERNAME/chaintrace"
+    return (
+        f"Contact: {cfg.security_contact}\n"
+        f"Expires: {expires}\n"
+        "Preferred-Languages: en, hi\n"
+        f"Canonical: {homepage}\n"
+        "Policy: https://github.com/YOUR-USERNAME/chaintrace/blob/main/docs/SECURITY.md\n"
+    )
 
 @router.get("/health")
 def health() -> dict:

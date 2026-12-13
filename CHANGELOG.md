@@ -3,6 +3,36 @@
 All notable changes are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
+## [1.2.2] — 2026-12-13
+
+### Fixed
+
+- **Duplicate components when a manifest and a lockfile are uploaded together.** A
+  `package.json` shipped next to `package-lock.json` produced two entries per package — one
+  with the resolved version and one with no version — and every advisory was attached to the
+  versionless copy, so ranges matched everything. React 19.3.1 was reported vulnerable to a
+  2013 React XSS because of this. Manifest entries now fold into the resolved entry and keep
+  their declared range and dev scope. Scanning this repository's own release zip went from
+  **373 findings to 0**, and the same bug would have inflated any monorepo scan.
+
+### Added
+
+- **`.chaintraceignore`**: put it at the archive root to exclude paths from a project scan
+  (`vendor/`, `**/*.min.js`, `!keep.js`). The repository ships one that skips the demo
+  fixtures, so CHAINTRACE scoring itself reports only its real dependencies.
+- **`docs/HARDENING.md`**: every layer that is actually implemented, the Cloudflare recipe
+  (TLS, HSTS, bot fight, rate limiting, cache bypass for `/api` and `/admin`), the Render
+  environment, verification commands, and the gaps that are still open.
+- **`render.yaml`**: one-click Render blueprint with a generated owner password.
+- **`/.well-known/security.txt`** (RFC 9116) with contact and 180-day expiry.
+- Hardening headers: `Cross-Origin-Resource-Policy`, `X-Permitted-Cross-Domain-Policies`,
+  `object-src 'none'` in the CSP, and `upgrade-insecure-requests` on HTTPS.
+
+### Changed
+
+- Client identity for throttling now prefers `CF-Connecting-IP` and the closest hop of
+  `X-Forwarded-For`, so a spoofed header cannot rotate rate-limit buckets.
+
 ## [1.2.1] — 2026-12-13
 
 ### Changed

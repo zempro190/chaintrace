@@ -131,7 +131,7 @@ export function Shell() {
             <span className="owner-sign">RANA PRIKESHAT</span>
           </p>
           <p className="site-foot__meta">
-            <span>CHAINTRACE v1.2.1</span>
+            <span>CHAINTRACE v1.2.2</span>
             <span aria-hidden="true">·</span>
             <span>FastAPI · React · OSV</span>
             <span aria-hidden="true">·</span>

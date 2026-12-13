@@ -1,0 +1,25 @@
+# Render blueprint: one click from the repository to a live URL.
+# Docs: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: chaintrace
+    runtime: python
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt && cd ../frontend && npm install && npm run build && cd ../backend
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.6"
+      - key: CHAINTRACE_ADMIN_USER
+        value: rana
+      # Render generates and stores the owner password; read it in the dashboard.
+      - key: CHAINTRACE_ADMIN_KEY
+        generateValue: true
+      - key: CHAINTRACE_TRUST_PROXY
+        value: "1"
+      - key: CHAINTRACE_ADMIN_SINGLE_SESSION
+        value: "1"

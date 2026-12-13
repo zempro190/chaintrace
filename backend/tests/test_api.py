@@ -206,3 +206,19 @@ def test_zip_project_upload_scans_every_manifest(client) -> None:
     assert ecosystems == {"npm", "PyPI"}
     assert any("Scanned" in warning for warning in payload["summary"]["warnings"])
     assert payload["findings"][0]["remediation"]["steps"]
+
+
+def test_security_txt_is_published(client):
+    response = client.get("/.well-known/security.txt")  # RFC 9116 says the root path
+    assert response.status_code == 200
+    body = response.text
+    assert "Contact:" in body and "Expires:" in body and "Preferred-Languages:" in body
+
+
+def test_hardening_headers_cover_clickjacking_and_mime_sniffing(client):
+    headers = client.get("/api/health").headers
+    assert headers["X-Frame-Options"] == "DENY"
+    assert headers["X-Content-Type-Options"] == "nosniff"
+    assert headers["Cross-Origin-Resource-Policy"] == "same-origin"
+    assert "object-src 'none'" in headers["Content-Security-Policy"]
+    assert headers["X-Permitted-Cross-Domain-Policies"] == "none"

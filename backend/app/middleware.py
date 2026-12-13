@@ -16,6 +16,7 @@ CSP = (
     "font-src 'self' data:; "
     "connect-src 'self'; "
     "frame-ancestors 'none'; "
+    "object-src 'none'; "
     "base-uri 'self'; "
     "form-action 'self'"
 )
@@ -31,11 +32,14 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
         headers["Cross-Origin-Opener-Policy"] = "same-origin"
+        headers["Cross-Origin-Resource-Policy"] = "same-origin"
+        headers["X-Permitted-Cross-Domain-Policies"] = "none"
         headers["Server"] = f"{settings.app_name}/{settings.version}"
         if request.url.path == "/admin" or request.url.path.startswith("/api/admin"):
             headers["X-Robots-Tag"] = "noindex, nofollow"
         if request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https":
             headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+            headers["Content-Security-Policy"] = CSP + "; upgrade-insecure-requests"
         return response
 
 

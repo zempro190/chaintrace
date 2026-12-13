@@ -24,7 +24,7 @@ def _int(name: str, default: int) -> int:
 class Settings:
     app_name: str = "CHAINTRACE"
     tagline: str = "Explainable supply-chain risk intelligence"
-    version: str = "1.2.1"
+    version: str = "1.2.2"
 
     # --- storage -----------------------------------------------------------
     database_url: str = (
@@ -61,6 +61,10 @@ class Settings:
     # --- owner-only admin panel -------------------------------------------
     # Either a plain key (hashed in memory at startup) or a pre-hashed scrypt string.
     admin_user: str = os.getenv("CHAINTRACE_ADMIN_USER", "rana")
+    security_contact: str = os.getenv(
+        "CHAINTRACE_SECURITY_CONTACT",
+        "https://github.com/YOUR-USERNAME/chaintrace/security/advisories/new",
+    )
     admin_key: str = os.getenv("CHAINTRACE_ADMIN_KEY", "")
     admin_key_hash: str = os.getenv("CHAINTRACE_ADMIN_KEY_HASH", "")
     admin_secret: str = os.getenv("CHAINTRACE_ADMIN_SECRET", "")

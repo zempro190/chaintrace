@@ -21,10 +21,20 @@ _SEMAPHORE = threading.BoundedSemaphore(max(1, settings.scan_concurrency))
 
 
 def client_key(request: Request) -> str:
+    """Best-effort client identity for throttling.
+
+    `CF-Connecting-IP` is set by Cloudflare itself, so it wins when present. Otherwise the
+    *last* hop of `X-Forwarded-For` is used: proxies append, so a client-supplied header ends
+    up in front and cannot be used to rotate identities. Both are ignored when proxies are
+    not trusted (CHAINTRACE_TRUST_PROXY=0).
+    """
     if settings.trust_proxy_headers:
+        cloudflare = request.headers.get("cf-connecting-ip")
+        if cloudflare:
+            return cloudflare.strip()
         forwarded = request.headers.get("x-forwarded-for")
         if forwarded:
-            return forwarded.split(",")[0].strip()
+            return forwarded.split(",")[-1].strip()
     return request.client.host if request.client else "unknown"
 
 

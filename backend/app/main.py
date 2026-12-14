@@ -64,7 +64,7 @@ app = FastAPI(
 from .middleware import BodySizeLimitMiddleware, SecurityHeadersMiddleware  # noqa: E402
 
 app.add_middleware(SecurityHeadersMiddleware)
-app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_text_chars + 1024 * 1024)
+app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_upload_bytes + 1024 * 1024)
 app.include_router(router)
 app.include_router(admin_router)
 

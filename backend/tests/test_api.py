@@ -222,3 +222,36 @@ def test_hardening_headers_cover_clickjacking_and_mime_sniffing(client):
     assert headers["Cross-Origin-Resource-Policy"] == "same-origin"
     assert "object-src 'none'" in headers["Content-Security-Policy"]
     assert headers["X-Permitted-Cross-Domain-Policies"] == "none"
+
+
+def test_nine_megabyte_upload_passes_the_old_cap(client, fake_advisories) -> None:
+    """The cap used to be 8 MB; anything above that was rejected before parsing."""
+    import io
+    import os
+    import zipfile
+
+    lock = {
+        "name": "big",
+        "lockfileVersion": 3,
+        "packages": {"": {"name": "big", "dependencies": {"lodash": "^4.17.15"}},
+                     "node_modules/lodash": {"version": "4.17.15"}},
+    }
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("app/package-lock.json", json.dumps(lock))
+        archive.writestr("app/assets/blob.bin", os.urandom(9_000_000))  # incompressible filler
+    blob = buffer.getvalue()
+    assert len(blob) > 8_000_000
+
+    response = client.post(
+        "/api/scans",
+        files={"file": ("big.zip", blob, "application/zip")},
+        data={"project_name": "big"},
+        headers=SESSION,
+    )
+    assert response.status_code in {200, 201}, response.text
+    assert response.json()["summary"]["component_count"] >= 1
+
+
+def test_upload_limit_is_fifty_megabytes(client):
+    assert client.get("/api/meta").json()["limits"]["max_upload_bytes"] == 50_000_000

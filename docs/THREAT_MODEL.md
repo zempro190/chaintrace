@@ -30,7 +30,7 @@ never imported, evaluated, installed, or used to build a path.
 
 | # | Threat | Impact | Control | Residual risk |
 | --- | --- | --- | --- | --- |
-| 1 | Malformed/hostile manifest (huge file, deep JSON, 10⁶ lines) | CPU/memory exhaustion | 8 MB body cap, 6 M character cap, 40 k line cap, 6 k component cap, strict JSON | Large-but-legal files still cost time; bounded by concurrency gate |
+| 1 | Malformed/hostile manifest (huge file, deep JSON, 10⁶ lines) | CPU/memory exhaustion | 51 MB body cap, 16 M character cap, 40 k line cap, 6 k component cap, strict JSON | Large-but-legal files still cost time; bounded by concurrency gate |
 | 1a | Hostile `.zip` (zip bomb, 10⁵ entries, path traversal names, binary manifests) | Memory/CPU exhaustion, crash | Entry limit 4,000, per-manifest 4 MB, 40 manifests, 60 MB uncompressed cap, 250:1 expansion guard, in-memory reads only, `utf-8-sig` strict decode, no extraction to disk, member paths never used as filesystem paths | A legal but huge archive still costs time; bounded by the concurrency gate |
 | 2 | Parser crash / unhandled shape | 500s, broken demo | Shape checks on every parsed node, `ParseError` → 422, broad exception → 500 with type only | Exotic JSON could still surprise a corner case |
 | 3 | JSON bomb / nesting | Stack or memory | stdlib `json` (C-accelerated, no recursion limit abuse at this depth), size cap first | None observed |

@@ -223,7 +223,7 @@ Individual *advisory* severity and the *priority* score are deliberately separat
 | `requirements.txt` | PyPI | Pinned versions exact; ranges lower confidence; flat list |
 | `.zip` of a project | mixed | Every manifest inside is parsed and merged; entry count, size and expansion ratio are bounded |
 
-Defaults (all environment-overridable): **8 MB** upload, **6,000** components, **2,000** findings,
+Defaults (all environment-overridable): **50 MB** upload, **6,000** components, **2,000** findings,
 **700** advisory details per scan, 40 manifests per archive, 12 scans/minute, 120 scans/hour,
 3 concurrent scans.
 

@@ -3,6 +3,15 @@
 All notable changes are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
+## [1.2.4] — 2026-12-13
+
+### Changed
+
+- **Upload cap raised from 8 MB to 50 MB**, with the guards scaled to match: request body
+  51 MB, text manifests 16 M characters, 20,000 zip members, 400 MB uncompressed, 8 MB per
+  manifest, 200 manifests. The request-body middleware now derives its limit from the upload
+  cap instead of the text cap, which is what silently rejected large zips before.
+
 ## [1.2.3] — 2026-12-13
 
 ### Added

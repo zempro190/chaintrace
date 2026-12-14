@@ -88,6 +88,11 @@ if not exist "frontend\dist\index.html" (
 )
 
 REM --- 3. owner console key ------------------------------------------------
+REM A shipped .env (owner build) may already define the credentials in hash form.
+REM In that case no local .admin-key.txt is created and the console stays owner-only.
+set "ENVKEY="
+if exist ".env" findstr /b /c:"CHAINTRACE_ADMIN_KEY" ".env" >nul 2>nul && set "ENVKEY=1"
+if defined ENVKEY goto :havekey
 REM A random password is generated once, saved next to this file, and reused.
 REM It is only printed on the run that creates it, so repeat starts stay quiet.
 set "FIRSTKEY="
@@ -123,7 +128,8 @@ if defined FIRSTKEY (
   echo     Owner id : %CHAINTRACE_ADMIN_USER%
   echo     Password : %CHAINTRACE_ADMIN_KEY%
 )
-if not defined FIRSTKEY echo       Owner sign-in is stored in .admin-key.txt ^(id: %CHAINTRACE_ADMIN_USER%^)
+if defined ENVKEY echo       Owner console is reserved: sign-in is configured in .env
+if not defined FIRSTKEY if not defined ENVKEY echo       Owner sign-in is stored in .admin-key.txt ^(id: %CHAINTRACE_ADMIN_USER%^)
 echo.
 echo       Close the "CHAINTRACE server" window to stop CHAINTRACE.
 echo.

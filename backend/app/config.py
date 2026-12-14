@@ -14,6 +14,33 @@ REPO_ROOT = BASE_DIR.parent                                 # repository root
 DATA_DIR = BASE_DIR / "data"
 
 
+def _load_env_file() -> None:
+    """Read `.env` from the repository root (or backend/) without any dependency.
+
+    Real environment variables always win, so a host that injects values (Render, CI)
+    overrides whatever the file says.
+    """
+    for candidate in (REPO_ROOT / ".env", BASE_DIR / ".env"):
+        try:
+            lines = candidate.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            continue
+        for raw in lines:
+            line = raw.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            name, value = line.split("=", 1)
+            name = name.strip()
+            if name.startswith("export "):
+                name = name[7:].strip()
+            if not name or not name.isupper() or not name.replace("_", "").isalnum():
+                continue
+            os.environ.setdefault(name, value.strip().strip('"').strip("'"))
+
+
+_load_env_file()
+
+
 def _int(name: str, default: int) -> int:
     try:
         return int(os.getenv(name, str(default)))
@@ -61,6 +88,7 @@ class Settings:
     # --- owner-only admin panel -------------------------------------------
     # Either a plain key (hashed in memory at startup) or a pre-hashed scrypt string.
     admin_user: str = os.getenv("CHAINTRACE_ADMIN_USER", "rana")
+    admin_totp_secret: str = os.getenv("CHAINTRACE_ADMIN_TOTP_SECRET", "").strip()
     security_contact: str = os.getenv(
         "CHAINTRACE_SECURITY_CONTACT",
         "https://github.com/YOUR-USERNAME/chaintrace/security/advisories/new",

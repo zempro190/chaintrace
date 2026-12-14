@@ -7,6 +7,11 @@ All notable changes are documented here. Format follows
 
 ### Changed
 
+- **`.env` is read at startup** (no dependency, real environment variables still win), so a
+  distributed build can ship the owner credentials as a hash plus the TOTP secret and keep the
+  console reserved without ever shipping the password.
+- Typing `code.bat` again no longer prints a bogus code when the secret lives in `.env`:
+  `totp.load_secret()` now resolves through settings.
 - **Upload cap raised from 8 MB to 50 MB**, with the guards scaled to match: request body
   51 MB, text manifests 16 M characters, 20,000 zip members, 400 MB uncompressed, 8 MB per
   manifest, 200 manifests. The request-body middleware now derives its limit from the upload

@@ -32,9 +32,15 @@ if [ ! -f frontend/dist/index.html ]; then
   ( cd frontend && npm install --no-fund --no-audit && npm run build )
 fi
 
+# A shipped .env (owner build) may already define the credentials in hash form.
+ENVKEY=""
+if [ -f .env ] && grep -q '^CHAINTRACE_ADMIN_KEY' .env; then
+  ENVKEY="1"
+fi
+
 # A random password is generated once and reused; shown only on first creation.
 FIRST_KEY=""
-if [ -z "${CHAINTRACE_ADMIN_KEY:-}" ]; then
+if [ -z "$ENVKEY" ] && [ -z "${CHAINTRACE_ADMIN_KEY:-}" ]; then
   if [ -f .admin-key.txt ]; then
     CHAINTRACE_ADMIN_KEY="$(cat .admin-key.txt)"
   else
@@ -72,6 +78,8 @@ if [ -n "$FIRST_KEY" ]; then
   echo "  A random owner password was created on this computer:"
   echo "    Owner id : ${CHAINTRACE_ADMIN_USER:-rana}"
   echo "    Password : $CHAINTRACE_ADMIN_KEY"
+elif [ -n "$ENVKEY" ]; then
+  echo "      Owner console is reserved: sign-in is configured in .env"
 else
   echo "      Owner sign-in is stored in .admin-key.txt (id: ${CHAINTRACE_ADMIN_USER:-rana})"
 fi

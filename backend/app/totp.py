@@ -97,8 +97,10 @@ def secret_path() -> Path:
 
 
 def load_secret() -> str:
-    """Environment wins, then the file, then 2FA is simply off."""
-    from_env = os.getenv("CHAINTRACE_ADMIN_TOTP_SECRET", "").strip()
+    """Settings (environment or .env) win, then the file, then 2FA is simply off."""
+    from .config import settings  # importing it also loads .env
+
+    from_env = (settings.admin_totp_secret or os.getenv("CHAINTRACE_ADMIN_TOTP_SECRET", "")).strip()
     if from_env:
         return from_env.replace(" ", "").upper()
     path = secret_path()

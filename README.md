@@ -290,6 +290,7 @@ CHAINTRACE_ADMIN_KEY="<that value>"     # or CHAINTRACE_ADMIN_KEY_HASH=scrypt$..
 | Login throttle | 5 failures per client → 15 minute lockout, generic errors, no hints |
 | One device | a new sign-in invalidates the previous session token (`CHAINTRACE_ADMIN_SINGLE_SESSION`) |
 | Second factor | optional TOTP (Google Authenticator, Authy, 1Password…) enabled from the console, no restart, no dependency |
+| Reserved build | the distributable ships only the password **hash** plus the TOTP secret in `.env`, so a downloaded copy keeps `/admin` closed to everyone but the owner |
 | Address allowlist | optional `CHAINTRACE_ADMIN_IPS` — other addresses get `403` before credentials are checked |
 | Write guard | state-changing routes also require `X-ChainTrace-Admin: 1` |
 | Exposure | `/admin` is not in the nav, `X-Robots-Tag: noindex`, and the API answers `401` without a session |

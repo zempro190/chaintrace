@@ -433,3 +433,13 @@ def test_enrolling_does_not_activate_before_confirmation(client, totp_file):
     assert totp.is_enabled() is False  # not saved yet
     client.post("/api/admin/logout", headers=ADMIN_WRITE)
     assert client.post("/api/admin/login", json={"username": "rana", "key": KEY}).status_code == 200
+
+
+def test_totp_secret_can_be_supplied_by_the_environment(monkeypatch, tmp_path):
+    """The shipped owner build puts the secret in .env instead of a file."""
+    from app import totp
+
+    monkeypatch.setenv("CHAINTRACE_TOTP_FILE", str(tmp_path / "none.txt"))
+    monkeypatch.setattr(settings, "admin_totp_secret", "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ")
+    assert totp.is_enabled() is True
+    assert totp.load_secret() == "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"

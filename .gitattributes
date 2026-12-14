@@ -1,0 +1,4 @@
+# Keep line endings honest: .sh must stay LF (bash), .bat wants CRLF.
+*.sh text eol=lf
+*.bat text eol=crlf
+*.py text eol=lf

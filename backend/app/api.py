@@ -40,6 +40,19 @@ router = APIRouter(prefix="/api")
 _SESSION_RE = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
 
 
+def clean_filename(name: str, fallback: str = "upload.txt") -> str:
+    """Keep one safe basename: no directories, no control characters, bounded length."""
+    bad = set(chr(13) + chr(10) + chr(9) + '"<>|')
+    base = (name or "").replace(chr(92), "/").split("/")[-1]
+    base = "".join(ch for ch in base if ch.isprintable() and ch not in bad).strip().strip(".")
+    if not base:
+        return fallback
+    if len(base) > 120:
+        stem, dot, ext = base.rpartition(".")
+        base = (stem[:110] + "." + ext[:9]) if dot and len(ext) <= 9 else base[:120]
+    return base
+
+
 def session_id(x_chaintrace_session: str = Header(default="")) -> str:
     cleaned = (x_chaintrace_session or "").strip()
     if not _SESSION_RE.match(cleaned):
@@ -139,7 +152,7 @@ async def _read_scan_request(request: Request) -> tuple[str, str, str | None, by
         raw_content = form.get("content")
         upload = form.get("file")
         if upload is not None and hasattr(upload, "read"):
-            filename = getattr(upload, "filename", "") or "upload.txt"
+            filename = clean_filename(getattr(upload, "filename", "") or "", "upload.txt")
             data: bytes = await upload.read(settings.max_upload_bytes + 1)
             if len(data) > settings.max_upload_bytes:
                 raise HTTPException(
@@ -154,7 +167,7 @@ async def _read_scan_request(request: Request) -> tuple[str, str, str | None, by
             else:
                 text = _decode(data)
         elif isinstance(raw_content, str) and raw_content.strip():
-            filename = str(form.get("filename") or "") or "pasted.txt"
+            filename = clean_filename(str(form.get("filename") or ""), "pasted.txt")
             text = raw_content[: settings.max_text_chars]
         else:
             raise HTTPException(status_code=400, detail="Attach a file or paste manifest contents.")

@@ -7,11 +7,12 @@ single URL: no CORS preflights, no separate cold start, nothing to misconfigure.
 from __future__ import annotations
 
 import logging
+import secrets
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -60,10 +61,25 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+
+@app.exception_handler(Exception)
+async def unhandled_exception(request: Request, exc: Exception) -> JSONResponse:
+    """Never hand a stack trace to the browser; log it with a reference the user can quote."""
+    ref = secrets.token_hex(4)
+    logger.exception("unhandled %s ref=%s path=%s", type(exc).__name__, ref, request.url.path)
+    return JSONResponse(status_code=500, content={"detail": "Internal error on the server.", "ref": ref})
+
+
+
 # Middleware is applied inside-out: size guard runs first, then headers wrap it.
-from .middleware import BodySizeLimitMiddleware, SecurityHeadersMiddleware  # noqa: E402
+from .middleware import (  # noqa: E402
+    BodySizeLimitMiddleware,
+    SameOriginMiddleware,
+    SecurityHeadersMiddleware,
+)
 
 app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(SameOriginMiddleware)
 app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_upload_bytes + 1024 * 1024)
 app.include_router(router)
 app.include_router(admin_router)

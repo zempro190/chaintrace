@@ -28,6 +28,15 @@ os.environ["CHAINTRACE_SESSION_FILE"] = str(TMP_DIR / ".admin-session")
 os.environ.pop("CHAINTRACE_ADMIN_TOTP_SECRET", None)
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _database():
+    """Tables must exist even when a single test file runs on its own."""
+    from app.db import init_db
+
+    init_db()
+    yield
+
+
 @pytest.fixture(autouse=True)
 def _no_leftover_second_factor():
     """A previous test may have written a TOTP secret; every test starts without one."""

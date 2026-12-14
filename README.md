@@ -1,16 +1,41 @@
+<div align="center">
+
 # CHAINTRACE
 
-**Explainable software supply-chain risk intelligence.**
+**Your lockfile already knows what will page you at 3 a.m.**
 
-CHAINTRACE reads your lockfile, correlates exact versions with OSV advisories, maps how far each problem travels through your dependency tree, and shows the evidence behind every score — before it recommends a fix.
+Drop in a lockfile or a project archive. Every finding comes back traced to the exact pinned
+version, the dependency path that drags it in, five named risk factors, and a fix you can
+defend in a review — not a wall of CVE rows you still have to interpret yourself.
 
-[![CI](https://github.com/YOUR-USERNAME/chaintrace/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR-USERNAME/chaintrace/actions/workflows/ci.yml)
-![Python](https://img.shields.io/badge/python-3.12%2B-3776AB)
-![React](https://img.shields.io/badge/react-19-61DAFB)
-![Tests](https://img.shields.io/badge/tests-122%20passing-35e3c2)
-![License](https://img.shields.io/badge/license-MIT-35e3c2)
+[![CI](https://github.com/zempro190/chaintrace/actions/workflows/ci.yml/badge.svg)](https://github.com/zempro190/chaintrace/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/python-3.12%2B-3776AB)](backend/pyproject.toml)
+[![React](https://img.shields.io/badge/react-19-61DAFB)](frontend/package.json)
+[![Tests](https://img.shields.io/badge/tests-138%20passing-35e3c2)](backend/tests)
+[![Docker](https://img.shields.io/badge/docker-compose%20up-2496ED)](docker-compose.yml)
+[![License](https://img.shields.io/badge/license-MIT-35e3c2)](LICENSE)
+[![Security policy](https://img.shields.io/badge/security-policy-35e3c2)](SECURITY.md)
 
 ![CHAINTRACE overview](docs/screenshots/02-overview.png)
+
+**Self-hosted · no account · no client data leaves your machine except the package names it
+must look up · one process, two files**
+
+</div>
+
+```bash
+docker compose up --build      # → http://127.0.0.1:8000
+```
+
+| Question a scanner leaves you with | What CHAINTRACE shows instead |
+| --- | --- |
+| "Is that even my version?" | Lockfile-exact matches; declared ranges are labelled *lower confidence* |
+| "How bad is it **here**?" | Reachability, direct/transitive, dev/production, fan-in — printed as five factors |
+| "Where does it come from?" | The shortest dependency path from your project to the vulnerable release |
+| "What do I do now?" | Ordered fix plan with an effort estimate, plus a what-if upgrade simulation |
+
+New here? → **[Install](#install)** · **[How a scan works](#how-a-scan-works)** ·
+**[Security model](#security-model)** · **[API](#api)**
 
 ---
 
@@ -50,6 +75,34 @@ CHAINTRACE is built around those four questions. The product is not "more findin
 | **What-if upgrades** | Simulate a target version and see resolved / remaining / newly introduced advisories |
 | **SELF-GUARD** | The app audits its own dependencies, secrets, configuration, test run and CI pipeline — with evidence |
 | **`.chaintraceignore`** | Drop it in the project root to exclude fixtures and vendored code from a scan, so real numbers stay real |
+| **Owner console** | Separate `/admin` area: all sessions, curated advisories, live audit, 2FA, session and limit controls — see [the security model](#security-model) |
+
+### Feature detail
+
+**Exact evidence, labelled confidence.** A lockfile pins versions, so a match is exact. A bare
+manifest only declares a range, and CHAINTRACE says so instead of pretending precision it does
+not have. Each finding records which of the two it came from.
+
+**Five printable risk factors.** Reachability, directness, environment, fan-in and fix
+availability are combined into a 0–100 priority. The number is always followed by the factors,
+so anyone can argue with it.
+
+**Blast radius as a path.** Instead of "lodash is vulnerable", you get
+`app → charts-sdk → request-utils → lodash@4.17.15`, with the number of packages that depend
+on it. That path is what makes a review conversation concrete.
+
+**What-if upgrades.** Simulate `4.17.15 → 4.17.21` and see resolved, remaining and newly
+introduced advisories *before* touching the lockfile — the difference between a guess and a plan.
+
+**CycloneDX 1.5 SBOM.** Export the graph with internally validated `bom-ref`s and dependency
+targets, ready for the next tool in the chain.
+
+**SELF-GUARD.** The app audits itself: dependency advisories, secret patterns, configuration,
+the test run and the CI pipeline. A security tool that cannot show its own homework is a sales
+pitch.
+
+**Malicious packages outrank CVEs.** OSV `MAL-*` records carry no CVSS, and "this release is
+malware" is still reported as **critical**.
 
 ### Screens
 
@@ -75,26 +128,38 @@ CHAINTRACE is built around those four questions. The product is not "more findin
 
 ---
 
-## Quick start
+## Install
 
-Requirements: **Python 3.12+**, plus **Node.js 20+** the first time so the interface can be
-built (both start scripts do that step for you; `dist/` is a build artifact, not committed).
+Pick whichever matches your machine. There is no sign-up, no telemetry and no cloud account;
+the service binds to `127.0.0.1` by default.
 
-**No Node installed?** Download the ready-to-run zip from the repository's **Releases** page
-(it ships the built interface), unzip, and double-click `start.bat` — only Python is needed.
+### 1 · Docker — one command
 
-### Windows — one click
+```bash
+git clone https://github.com/zempro190/chaintrace && cd chaintrace
+docker compose up --build
+```
 
-1. Double-click **`start.bat`** in the project folder.
-2. A console window appears and a second **CHAINTRACE server** window opens:
-   - first run creates `backend\.venv`, installs dependencies, builds the UI (~2 min);
-   - every later run is ready in about **3 seconds**.
-3. Your browser opens **<http://127.0.0.1:8000>** automatically once the server answers.
-4. **To stop it:** close the *CHAINTRACE server* window (or press `Ctrl+C` in it).
+Then open **<http://127.0.0.1:8000>**. Data lives in the `chaintrace-data` volume. There is
+no default password, so the console stays closed until you pass `CHAINTRACE_ADMIN_KEY`
+(or a hash) — see [the console section](#owner-console).
 
-Running `start.bat` again while it is already running just reopens the browser.
+### 2 · Release zip — no Node, no Docker
 
-### macOS / Linux — one command
+1. Grab the zip from the repository's **Releases** page (the interface is pre-built).
+2. Unzip it anywhere, then run `start.bat` (Windows) or `./start.sh` (macOS/Linux).
+3. Only **Python 3.12+** is needed. The launchers create the virtualenv and install into it.
+
+### 3 · From source
+
+Requirements: **Python 3.12+**, plus **Node.js 20+** so the interface can be built. Both
+start scripts do that step for you.
+
+**Windows** — double-click **`start.bat`**. First run takes about 2 minutes (virtualenv,
+dependencies, UI build); every later run is ready in seconds. The browser opens when the
+server answers. Stop it by closing the *CHAINTRACE server* window.
+
+**macOS / Linux** — one command:
 
 ```bash
 ./start.sh
@@ -234,6 +299,9 @@ resolution.
 
 ## Security model
 
+Full threat model, accepted gaps and incident runbook: [`docs/SECURITY.md`](docs/SECURITY.md)
+· reporting policy: [`SECURITY.md`](SECURITY.md) · controls vs gaps: [`docs/HARDENING.md`](docs/HARDENING.md)
+
 CHAINTRACE receives untrusted files, so it is designed as if they were hostile:
 
 - **Nothing uploaded is executed** — parsed as data only (stdlib JSON + bounded regex, no `eval`, no installs, no imports).
@@ -323,7 +391,7 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-122 tests covering parser correctness (including a v1 lockfile and malformed input), CVSS math, risk-score determinism, SBOM validation, authorization between sessions, upload limits, and the SELF-GUARD checks. See [`docs/TESTING.md`](docs/TESTING.md).
+138 tests covering parser correctness (including a v1 lockfile and malformed input), CVSS math, risk-score determinism, SBOM validation, authorization between sessions, upload limits, and the SELF-GUARD checks. See [`docs/TESTING.md`](docs/TESTING.md).
 
 ---
 
@@ -363,12 +431,12 @@ Full runbook: [`docs/DEPLOY.md`](docs/DEPLOY.md), hardening: [`docs/HARDENING.md
 **GitHub**
 
 ```bash
-git remote add origin https://github.com/YOUR-USERNAME/chaintrace.git
+git remote add origin https://github.com/zempro190/chaintrace.git
 git push -u origin main
 ```
 
 Create the repository **empty** (no README, no licence) so the first push does not conflict,
-then replace `YOUR-USERNAME` in this file and set the repo description, topics and website.
+then replace `zempro190` in this file and set the repo description, topics and website.
 
 **Render (free tier)** — New Web Service → connect the repo:
 

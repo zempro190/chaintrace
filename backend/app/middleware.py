@@ -43,18 +43,55 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         return response
 
 
+ADMIN_BODY_BYTES = 256 * 1024
+UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
+
+
 class BodySizeLimitMiddleware(BaseHTTPMiddleware):
-    """Reject oversized requests before a parser ever touches them."""
+    """Reject oversized requests before a parser ever touches them.
+
+    JSON endpoints (the console) do not need the 50 MB that a dependency archive does, so
+    they get their own much smaller ceiling.
+    """
 
     def __init__(self, app, max_bytes: int) -> None:
         super().__init__(app)
         self.max_bytes = max_bytes
 
     async def dispatch(self, request: Request, call_next):
+        limit = self.max_bytes
+        if request.url.path.startswith("/api/admin"):
+            limit = min(limit, ADMIN_BODY_BYTES)
         length = request.headers.get("content-length")
-        if length and length.isdigit() and int(length) > self.max_bytes:
+        if length and length.isdigit() and int(length) > limit:
             return JSONResponse(
                 status_code=413,
-                content={"detail": f"Request body exceeds the {self.max_bytes // 1000} KB limit."},
+                content={"detail": f"Request body exceeds the {limit // 1000} KB limit."},
             )
+        return await call_next(request)
+
+
+class SameOriginMiddleware(BaseHTTPMiddleware):
+    """Reject cross-site writes even if a browser ever forgets `SameSite=Strict`.
+
+    The custom `X-ChainTrace-Admin` header is the primary CSRF control; this is the second
+    lock. Requests without an `Origin` header (curl, scripts) are allowed, because they are
+    not driven by a browser cookie jar.
+    """
+
+    async def dispatch(self, request: Request, call_next):
+        if request.method in UNSAFE and request.url.path.startswith("/api/admin"):
+            origin = request.headers.get("origin")
+            if origin and origin != "null":
+                host = request.headers.get("host", "")
+                if not origin.rstrip("/").endswith(host):
+                    return JSONResponse(
+                        status_code=403,
+                        content={"detail": "Cross-origin admin request refused."},
+                    )
+            elif origin == "null":
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "Cross-origin admin request refused."},
+                )
         return await call_next(request)

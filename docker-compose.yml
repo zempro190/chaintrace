@@ -1,0 +1,19 @@
+# docker compose up --build
+# The console stays closed until you provide credentials (see docs/SECURITY.md).
+services:
+  chaintrace:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      CHAINTRACE_SEED_DEMO: "0"
+      # CHAINTRACE_ADMIN_KEY: change-me-to-something-long
+      # CHAINTRACE_ADMIN_KEY_HASH: scrypt$...
+      # CHAINTRACE_ADMIN_TOTP_SECRET: BASE32SECRET
+      # CHAINTRACE_ADMIN_IPS: 203.0.113.7
+    volumes:
+      - chaintrace-data:/data
+    restart: unless-stopped
+
+volumes:
+  chaintrace-data:

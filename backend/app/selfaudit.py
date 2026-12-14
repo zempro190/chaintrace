@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
+from pathlib import Path
 from datetime import datetime, timezone
 
 import httpx
@@ -21,6 +22,7 @@ from urllib.parse import quote
 
 from . import admin_auth, selfguard
 from .config import settings
+from .config import REPO_ROOT
 from .ratelimit import check_scan_rate
 from fastapi import HTTPException
 from starlette.requests import Request
@@ -342,6 +344,45 @@ async def run_audit(app, cookie: str | None = None) -> dict:
                     else "No admin key configured.",
                 )
             )
+
+        # 12. on-disk credential hygiene --------------------------------------
+        secret_file = Path(settings.session_secret_file)
+        if secret_file.exists():
+            raw = secret_file.read_text(encoding="utf-8").strip()
+            checks.append(
+                _check(
+                    "session_key",
+                    "Session key is per install",
+                    "pass" if len(raw) >= 32 else "warn",
+                    f"{secret_file.name} holds {len(raw)} characters; cookies cannot cross installations.",
+                )
+            )
+        else:
+            checks.append(
+                _check(
+                    "session_key",
+                    "Session key is per install",
+                    "warn",
+                    "Not created yet; the first sign-in will write it.",
+                )
+            )
+
+        env_path = REPO_ROOT / ".env"
+        if env_path.exists():
+            text = env_path.read_text(encoding="utf-8", errors="ignore")
+            hashed = "CHAINTRACE_ADMIN_KEY_HASH" in text
+            plain_env = "CHAINTRACE_ADMIN_KEY=" in text
+            checks.append(
+                _check(
+                    "env_file",
+                    "Distributed .env carries no plaintext password",
+                    "pass" if hashed and not plain_env else "warn",
+                    "Only the scrypt hash is in .env." if hashed and not plain_env
+                    else "Set CHAINTRACE_ADMIN_KEY_HASH instead of CHAINTRACE_ADMIN_KEY in .env.",
+                )
+            )
+        else:
+            checks.append(_check("env_file", "Distributed .env carries no plaintext password", "warn", "No .env file here."))
 
     finally:
         for scan_id, session in created:

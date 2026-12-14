@@ -9,6 +9,10 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+import logging
+
+log = logging.getLogger("chaintrace")
+
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 from sqlalchemy import func, select
 
@@ -87,14 +91,20 @@ def login(request: Request, response: Response, payload: dict = Body(...)) -> di
         raise HTTPException(status_code=403, detail="This address is not allowed to use the console.")
 
     key_id = admin_auth.guard_login(request)
-    username = str(payload.get("username") or payload.get("user") or "").strip()
-    provided = str(payload.get("key") or payload.get("password") or "")
+    username = str(payload.get("username") or payload.get("user") or "").strip()[:64]
+    provided = str(payload.get("key") or payload.get("password") or "")[:256]
     second = totp.load_secret()
     code_ok = True
     if second:
-        code_ok = totp.verify(second, str(payload.get("code") or payload.get("totp") or ""))
+        code_ok = totp.verify(second, str(payload.get("code") or payload.get("totp") or "").strip()[:16])
     if not admin_auth.credentials_match(username, provided) or not code_ok:
         admin_auth.record_failure(key_id)
+        log.info(
+            "admin login rejected from %s (user=%r, code %s)",
+            admin_auth.client_key(request),
+            username or "-",
+            "ok" if code_ok else "bad",
+        )
         state = admin_auth.throttle_state(key_id)
         detail = "Wrong username, password or code."
         if state.locked_for:

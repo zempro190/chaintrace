@@ -443,3 +443,22 @@ def test_totp_secret_can_be_supplied_by_the_environment(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "admin_totp_secret", "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ")
     assert totp.is_enabled() is True
     assert totp.load_secret() == "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+
+
+def test_session_cookie_does_not_transfer_between_installs(tmp_path, monkeypatch):
+    """Two copies of the same build must not accept each other's cookies."""
+    from app import admin_auth
+
+    monkeypatch.delenv("CHAINTRACE_ADMIN_SECRET", raising=False)
+    monkeypatch.setattr(admin_auth, "_INSTALL_SECRET", None)
+    monkeypatch.setattr(settings, "session_secret_file", str(tmp_path / "one"))
+
+    token_one = admin_auth.issue_token()
+    assert admin_auth.read_token(token_one) is not None
+
+    # Simulate a second install: same password hash, different random session key.
+    monkeypatch.setattr(admin_auth, "_INSTALL_SECRET", None)
+    monkeypatch.setattr(settings, "session_secret_file", str(tmp_path / "two"))
+    admin_auth.clear_sessions()
+    assert admin_auth.read_token(token_one) is None
+    assert admin_auth.read_token(admin_auth.issue_token()) is not None

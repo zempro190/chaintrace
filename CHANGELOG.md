@@ -7,6 +7,10 @@ All notable changes are documented here. Format follows
 
 ### Changed
 
+- **Session cookies are now signed with a random per-install key** (`.admin-session`,
+  created on first use, git-ignored). Deriving it from the password hash meant every copy
+  of a build shared it: a cookie from one install unlocked another at the same URL, and
+  anyone holding the shipped hash could forge one.
 - **`.env` is read at startup** (no dependency, real environment variables still win), so a
   distributed build can ship the owner credentials as a hash plus the TOTP secret and keep the
   console reserved without ever shipping the password.

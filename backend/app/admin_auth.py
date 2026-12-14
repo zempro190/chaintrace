@@ -22,6 +22,7 @@ import hmac
 import json
 import secrets
 import threading
+from pathlib import Path
 import time
 from dataclasses import dataclass
 
@@ -169,7 +170,55 @@ def key_already_hashed(value: str) -> bool:
 # ---------------------------------------------------------------------------
 
 
+_INSTALL_SECRET: bytes | None = None
+_INSTALL_LOCK = threading.Lock()
+
+
+def _install_secret() -> bytes | None:
+    """Random, per-install signing key kept next to the admin key file.
+
+    Deriving the key from the password hash made every copy of a build share it, so a
+    cookie issued by one install was accepted by another (and anyone holding the hash
+    could forge one). A random file per install fixes both: it is created on first use,
+    never shipped, and survives restarts.
+    """
+    global _INSTALL_SECRET
+    explicit = (settings.admin_secret or "").strip()
+    if explicit:
+        return hashlib.sha256(f"explicit::{explicit}".encode("utf-8")).digest()
+    with _INSTALL_LOCK:
+        if _INSTALL_SECRET is not None:
+            return _INSTALL_SECRET
+        path = Path(settings.session_secret_file)
+        try:
+            existing = path.read_text(encoding="utf-8").strip()
+            if len(existing) >= 32:
+                _INSTALL_SECRET = bytes.fromhex(existing)
+                return _INSTALL_SECRET
+        except (OSError, ValueError):
+            pass
+        fresh = secrets.token_bytes(32)
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                path.write_text(fresh.hex() + chr(10), encoding="utf-8")
+            except OSError:
+                return None
+            try:
+                path.chmod(0o600)
+            except OSError:
+                pass
+        except OSError:
+            return None
+        _INSTALL_SECRET = fresh
+        return _INSTALL_SECRET
+
+
 def _signing_secret() -> bytes:
+    install = _install_secret()
+    if install is not None:
+        return install
+    # Read-only filesystem: fall back to the old derivation so sessions still work.
     material = (settings.admin_secret or "").strip() or configured_hash() or "unconfigured"
     return hashlib.sha256(f"chaintrace-admin-session::{material}".encode("utf-8")).digest()
 

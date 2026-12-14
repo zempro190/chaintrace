@@ -18,7 +18,7 @@ below is proportional to that, not to a bank.
 | XSS | React escapes by default, no `dangerouslySetInnerHTML` on user text; strict CSP without `unsafe-eval` | Stored and reflected script injection |
 | Headers | CSP, `X-Frame-Options: DENY`, `frame-ancestors`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, COOP/CORP, HSTS on HTTPS, `object-src 'none'` | Clickjacking, MIME sniffing, referrer leakage, plugin abuse |
 | Sessions | Random 128-bit session id in `localStorage`, every scan row keyed by it, object-level checks on every read/delete | Reading someone else's scans by guessing an id |
-| Owner console | Owner id + scrypt password, constant-time compare, 5-attempt lockout, optional TOTP second factor, single active device, optional IP allowlist, HttpOnly + SameSite cookie, `noindex` | Credential stuffing, cookie replay after a new login, console discovery, a leaked or phished password |
+| Owner console | Owner id + scrypt password, constant-time compare, 5-attempt lockout, optional TOTP second factor, single active device, optional IP allowlist, HttpOnly + SameSite cookie signed with a random per-install key, `noindex` | Credential stuffing, cookie replay after a new login, console discovery, a leaked or phished password |
 | CSRF on writes | Custom header required on every admin mutation, cookie is `SameSite=Strict` | Cross-site form posts |
 | DoS | Body size limit checked before parsing, per-client scan rate limit, bounded scan concurrency | A single client freezing the worker |
 | Errors | JSON error body only; no stack traces, no SQL, no file paths in responses | Information leakage |

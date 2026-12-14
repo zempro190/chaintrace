@@ -24,6 +24,7 @@ os.environ["CHAINTRACE_SCANS_PER_HOUR"] = "500"
 os.environ["CHAINTRACE_ADMIN_KEY"] = "unit-test-admin-key-123456"
 # Tests must never pick up a real .admin-totp.txt from the developer's checkout.
 os.environ["CHAINTRACE_TOTP_FILE"] = str(TMP_DIR / ".admin-totp.txt")
+os.environ["CHAINTRACE_SESSION_FILE"] = str(TMP_DIR / ".admin-session")
 os.environ.pop("CHAINTRACE_ADMIN_TOTP_SECRET", None)
 
 

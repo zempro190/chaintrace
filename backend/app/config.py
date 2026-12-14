@@ -96,6 +96,9 @@ class Settings:
     admin_key: str = os.getenv("CHAINTRACE_ADMIN_KEY", "")
     admin_key_hash: str = os.getenv("CHAINTRACE_ADMIN_KEY_HASH", "")
     admin_secret: str = os.getenv("CHAINTRACE_ADMIN_SECRET", "")
+    # Per-install random key that signs the session cookie. Created on first use, so a
+    # cookie from one copy (or another machine) does not unlock this one.
+    session_secret_file: str = os.getenv("CHAINTRACE_SESSION_FILE", str(REPO_ROOT / ".admin-session"))
     admin_session_seconds: int = _int("CHAINTRACE_ADMIN_SESSION_HOURS", 8) * 3600
     # Optional allowlist: "1.2.3.4,5.6.7.8". Empty means any IP that has the credentials.
     admin_ips: str = os.getenv("CHAINTRACE_ADMIN_IPS", "")

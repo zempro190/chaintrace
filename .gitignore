@@ -50,3 +50,4 @@ tmp/
 
 # generated two-step verification secret (owner console)
 .admin-totp.txt
+.admin-session

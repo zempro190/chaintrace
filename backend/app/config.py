@@ -82,6 +82,9 @@ class Settings:
     # --- abuse control -----------------------------------------------------
     scans_per_minute: int = _int("CHAINTRACE_SCANS_PER_MINUTE", 12)
     scans_per_hour: int = _int("CHAINTRACE_SCANS_PER_HOUR", 120)
+    # Outer ceiling per address, because many visitors can share one NAT/CGNAT address.
+    scans_per_ip_minute: int = _int("CHAINTRACE_SCANS_PER_IP_MINUTE", 40)
+    scans_per_ip_hour: int = _int("CHAINTRACE_SCANS_PER_IP_HOUR", 600)
     scan_concurrency: int = _int("CHAINTRACE_SCAN_CONCURRENCY", 3)
     trust_proxy_headers: bool = os.getenv("CHAINTRACE_TRUST_PROXY", "1") == "1"
 

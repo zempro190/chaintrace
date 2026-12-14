@@ -194,7 +194,7 @@ def _decode(data: bytes) -> str:
 
 @router.post("/scans", status_code=201)
 async def create_scan(request: Request, session: str = Depends(session_id)):
-    check_scan_rate(request)
+    check_scan_rate(request, session)
     filename, text, project_name, archive = await _read_scan_request(request)
 
     def work() -> dict:

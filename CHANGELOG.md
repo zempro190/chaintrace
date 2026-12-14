@@ -7,6 +7,11 @@ All notable changes are documented here. Format follows
 
 ### Changed
 
+- **Scan throttling is per visitor, not per address.** Twenty people behind one office or
+  CGNAT line shared a single 12/min bucket and got 429s; a 20-user, 40-scan run now completes
+  with zero failures. The address keeps a wider outer ceiling (40/min, 600/h) so rotating
+  session ids still cannot flood the service, and 429s carry `Retry-After`.
+
 - **Session cookies are now signed with a random per-install key** (`.admin-session`,
   created on first use, git-ignored). Deriving it from the password hash meant every copy
   of a build shared it: a cookie from one install unlocked another at the same URL, and

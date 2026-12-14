@@ -38,20 +38,48 @@ def client_key(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def check_scan_rate(request: Request) -> str:
+def _slide(key: str, now: float) -> deque[float]:
+    bucket = _HITS[key]
+    while bucket and now - bucket[0] > 3600:
+        bucket.popleft()
+    return bucket
+
+
+def _enforce(key: str, now: float, per_minute: int, per_hour: int) -> None:
+    bucket = _slide(key, now)
+    in_minute = sum(1 for stamp in bucket if now - stamp <= 60)
+    if in_minute >= per_minute:
+        wait = max(1, int(60 - (now - bucket[-per_minute])))
+        raise HTTPException(
+            status_code=429,
+            detail="Too many scans in a minute. Wait a moment and retry.",
+            headers={"Retry-After": str(wait)},
+        )
+    if len(bucket) >= per_hour:
+        raise HTTPException(
+            status_code=429,
+            detail="Hourly scan limit reached. Try again later.",
+            headers={"Retry-After": "300"},
+        )
+    bucket.append(now)
+
+
+def check_scan_rate(request: Request, session: str = "") -> str:
+    """Throttle per visitor, not per address.
+
+    Twenty people sharing one office or CGNAT address used to share a single 12/min bucket.
+    A browser session is the right unit, while the address keeps an outer ceiling so a loop
+    that rotates session ids still cannot flood the box. Sessions are client-supplied, so the
+    address check stays as the backstop.
+    """
     key = client_key(request)
+    ident = f"session:{session}" if session and session != "anonymous" else f"ip:{key}"
     now = time.time()
     with _LOCK:
-        bucket = _HITS[key]
-        while bucket and now - bucket[0] > 3600:
-            bucket.popleft()
-        last_minute = sum(1 for stamp in bucket if now - stamp <= 60)
-        if last_minute >= settings.scans_per_minute:
-            raise HTTPException(status_code=429, detail="Too many scans in a minute. Wait a moment and retry.")
-        if len(bucket) >= settings.scans_per_hour:
-            raise HTTPException(status_code=429, detail="Hourly scan limit reached. Try again later.")
-        bucket.append(now)
-    return key
+        _enforce(ident, now, settings.scans_per_minute, settings.scans_per_hour)
+        if ident != f"ip:{key}":
+            _enforce(f"ip:{key}", now, settings.scans_per_ip_minute, settings.scans_per_ip_hour)
+    return ident
 
 
 class scan_slot:  # noqa: N801 - context manager, lowercase reads better at call sites

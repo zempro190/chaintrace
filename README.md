@@ -239,7 +239,8 @@ CHAINTRACE receives untrusted files, so it is designed as if they were hostile:
 - **Nothing uploaded is executed** — parsed as data only (stdlib JSON + bounded regex, no `eval`, no installs, no imports).
 - **Bounded parsing** — size, line, component and advisory caps on every path.
 - **Session isolation** — scans are scoped to a browser-held session id; reads and exports re-check ownership (object-level authorization tested).
-- **Abuse control** — sliding-window rate limit per client plus a global concurrency gate.
+- **Abuse control** — sliding-window rate limit per visitor session, a wider ceiling per address
+  (many people behind one office/CGNAT line), `Retry-After` on every 429, and a global concurrency gate.
 - **Strict response headers** — CSP, `nosniff`, `DENY` framing, referrer and permissions policies, HSTS behind TLS.
 - **Secrets hygiene** — no keys required at all; `.env` is ignored and SELF-GUARD scans the repo for credential patterns (values are redacted in the UI).
 - **Continuous checks** — CI runs tests, `pip-audit`, `npm audit` and gitleaks on every push.

@@ -24,7 +24,7 @@ if defined RUNNING (
 
 REM --- 1. Python environment ----------------------------------------------
 if not exist "%VENV%" (
-  echo [1/3] Preparing the Python environment ^(one time, about a minute^)...
+  echo [1/3] Preparing the Python environment ^(one time^)...
   py -3 -m venv backend\.venv 2>nul || python -m venv backend\.venv 2>nul
   if not exist "%VENV%" (
     echo.
@@ -34,10 +34,29 @@ if not exist "%VENV%" (
     pause
     exit /b 1
   )
-  "%VENV%" -m pip install --quiet --upgrade pip >nul 2>nul
-  "%VENV%" -m pip install --quiet -r backend\requirements.txt >nul 2>nul
+)
+
+REM A window closed mid-install must not leave a half-built environment behind,
+REM so the packages are checked (not the folder) and installed when missing.
+"%VENV%" -c "import fastapi, uvicorn, sqlalchemy, httpx" >nul 2>nul
+if errorlevel 1 (
+  echo [1/3] Installing dependencies ^(one time, about a minute^)...
+  echo       Keep this window open until it says it is done.
+  echo.
+  "%VENV%" -m pip install --upgrade pip --disable-pip-version-check --quiet
+  "%VENV%" -m pip install -r backend\requirements.txt --disable-pip-version-check
   if errorlevel 1 (
-    echo Dependency install failed. Check your internet connection and run again.
+    echo.
+    echo   The install failed. Check the internet connection, then run this file again.
+    echo   Manual command:
+    echo     backend\.venv\Scripts\python -m pip install -r backend\requirements.txt
+    pause
+    exit /b 1
+  )
+  "%VENV%" -c "import fastapi, uvicorn" >nul 2>nul
+  if errorlevel 1 (
+    echo.
+    echo   The environment is still incomplete. Delete the folder backend\.venv and run again.
     pause
     exit /b 1
   )

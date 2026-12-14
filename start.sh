@@ -14,8 +14,13 @@ fi
 if [ ! -x "$PY" ]; then
   echo "[1/3] Creating the Python environment (one time)…"
   python3 -m venv backend/.venv
+fi
+
+# Check the packages, not just the folder: an interrupted install must self-heal.
+if ! "$PY" -c 'import fastapi, uvicorn, sqlalchemy, httpx' >/dev/null 2>&1; then
+  echo "[1/3] Installing dependencies (one time)…"
   "$PY" -m pip install --quiet --upgrade pip
-  "$PY" -m pip install --quiet -r backend/requirements.txt
+  "$PY" -m pip install -r backend/requirements.txt
 fi
 
 if [ ! -f frontend/dist/index.html ]; then

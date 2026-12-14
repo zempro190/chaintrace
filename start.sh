@@ -4,12 +4,10 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-URL="http://127.0.0.1:8000"
 PY="backend/.venv/bin/python"
 
-if curl -s -o /dev/null --max-time 2 "$URL/api/health" 2>/dev/null; then
-  echo "CHAINTRACE is already running."
-  echo "Open $URL"
+if curl -s --max-time 2 "http://127.0.0.1:8000/api/health" 2>/dev/null | grep -q CHAINTRACE; then
+  echo "CHAINTRACE is already running. Open http://127.0.0.1:8000"
   exit 0
 fi
 
@@ -29,20 +27,51 @@ if [ ! -f frontend/dist/index.html ]; then
   ( cd frontend && npm install --no-fund --no-audit && npm run build )
 fi
 
+# A random password is generated once and reused; shown only on first creation.
+FIRST_KEY=""
 if [ -z "${CHAINTRACE_ADMIN_KEY:-}" ]; then
   if [ -f .admin-key.txt ]; then
     CHAINTRACE_ADMIN_KEY="$(cat .admin-key.txt)"
   else
     CHAINTRACE_ADMIN_KEY="$("$PY" -c 'import secrets;print(secrets.token_urlsafe(24))')"
     printf '%s' "$CHAINTRACE_ADMIN_KEY" > .admin-key.txt
+    FIRST_KEY="1"
   fi
   export CHAINTRACE_ADMIN_KEY
 fi
-echo
-echo "  Owner console: $URL/admin"
-echo "  Owner id     : ${CHAINTRACE_ADMIN_USER:-rana}"
-echo "  Password     : $CHAINTRACE_ADMIN_KEY  (saved in .admin-key.txt)"
 
+# Pick the first free port at or after 8000, so a busy port does not look like a crash.
+PORT="${CHAINTRACE_PORT:-8000}"
+PORT="$(python3 - "$PORT" <<'PY'
+import socket, sys
+start = int(sys.argv[1])
+for candidate in range(start, start + 21):
+    sock = socket.socket()
+    try:
+        sock.bind(("127.0.0.1", candidate))
+        sock.close()
+        print(candidate)
+        break
+    except OSError:
+        sock.close()
+else:
+    print(start)
+PY
+)"
+URL="http://127.0.0.1:$PORT"
+
+echo
 echo "[3/3] Starting CHAINTRACE on $URL"
+if [ -n "$FIRST_KEY" ]; then
+  echo
+  echo "  A random owner password was created on this computer:"
+  echo "    Owner id : ${CHAINTRACE_ADMIN_USER:-rana}"
+  echo "    Password : $CHAINTRACE_ADMIN_KEY"
+else
+  echo "      Owner sign-in is stored in .admin-key.txt (id: ${CHAINTRACE_ADMIN_USER:-rana})"
+fi
+echo "      Press Ctrl+C to stop CHAINTRACE."
+echo
+
 cd backend
-exec .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+exec .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port "$PORT"

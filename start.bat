@@ -7,19 +7,24 @@ cd /d "%~dp0"
 title CHAINTRACE
 
 set "VENV=backend\.venv\Scripts\python.exe"
-set "URL=http://127.0.0.1:8000"
 
-REM --- 0. already running? -------------------------------------------------
-curl -s -o nul --max-time 2 "%URL%/api/health" 2>nul
-if not errorlevel 1 (
-  echo CHAINTRACE is already running. Opening %URL%
-  start "" "%URL%"
+REM --- already running? (any of the ports this launcher may have picked) ----
+set "RUNNING="
+for /l %%p in (8000,1,8020) do (
+  if not defined RUNNING (
+    curl -s --max-time 1 "http://127.0.0.1:%%p/api/health" 2>nul | findstr /c:"CHAINTRACE" >nul
+    if not errorlevel 1 set "RUNNING=%%p"
+  )
+)
+if defined RUNNING (
+  echo CHAINTRACE is already running. Opening http://127.0.0.1:%RUNNING%
+  start "" "http://127.0.0.1:%RUNNING%"
   exit /b 0
 )
 
 REM --- 1. Python environment ----------------------------------------------
 if not exist "%VENV%" (
-  echo [1/4] Creating the Python environment ^(one time, ~1 minute^)...
+  echo [1/3] Preparing the Python environment ^(one time, about a minute^)...
   py -3 -m venv backend\.venv 2>nul || python -m venv backend\.venv 2>nul
   if not exist "%VENV%" (
     echo.
@@ -29,8 +34,8 @@ if not exist "%VENV%" (
     pause
     exit /b 1
   )
-  "%VENV%" -m pip install --quiet --upgrade pip
-  "%VENV%" -m pip install --quiet -r backend\requirements.txt
+  "%VENV%" -m pip install --quiet --upgrade pip >nul 2>nul
+  "%VENV%" -m pip install --quiet -r backend\requirements.txt >nul 2>nul
   if errorlevel 1 (
     echo Dependency install failed. Check your internet connection and run again.
     pause
@@ -40,13 +45,11 @@ if not exist "%VENV%" (
 
 REM --- 2. Interface (only if it was never built) ---------------------------
 if not exist "frontend\dist\index.html" (
-  echo [2/4] Building the interface ^(one time, ~1 minute^)...
+  echo [2/3] Building the interface ^(one time, about a minute^)...
   where npm >nul 2>nul
   if errorlevel 1 (
     REM Node installed but this window's PATH is stale (common right after install)
-    if exist "%ProgramFiles%\nodejs\npm.cmd" (
-      set "PATH=%ProgramFiles%\nodejs;%PATH%"
-    )
+    if exist "%ProgramFiles%\nodejs\npm.cmd" set "PATH=%ProgramFiles%\nodejs;%PATH%"
   )
   where npm >nul 2>nul
   if errorlevel 1 (
@@ -66,8 +69,9 @@ if not exist "frontend\dist\index.html" (
 )
 
 REM --- 3. owner console key ------------------------------------------------
-REM A random key is generated once and reused, so /admin is never open by default
-REM and never falls back to a password anyone can guess.
+REM A random password is generated once, saved next to this file, and reused.
+REM It is only printed on the run that creates it, so repeat starts stay quiet.
+set "FIRSTKEY="
 if defined CHAINTRACE_ADMIN_KEY goto :havekey
 if exist ".admin-key.txt" (
   set /p CHAINTRACE_ADMIN_KEY=<.admin-key.txt
@@ -75,20 +79,38 @@ if exist ".admin-key.txt" (
 )
 for /f "delims=" %%k in ('%VENV% -c "import secrets;print(secrets.token_urlsafe(24))"') do set "CHAINTRACE_ADMIN_KEY=%%k"
 >".admin-key.txt" echo %CHAINTRACE_ADMIN_KEY%
+set "FIRSTKEY=1"
 
 :havekey
-echo.
 if not defined CHAINTRACE_ADMIN_USER set "CHAINTRACE_ADMIN_USER=rana"
-echo   Owner console: %URL%/admin
-echo   Owner id     : %CHAINTRACE_ADMIN_USER%
-echo   Password     : %CHAINTRACE_ADMIN_KEY%
-echo   (saved in .admin-key.txt - not committed to git)
+
+REM --- pick a free port (8000 by default, next one if it is taken) ----------
+set "PORT=8000"
+if defined CHAINTRACE_PORT set "PORT=%CHAINTRACE_PORT%"
+:pickport
+netstat -ano 2>nul | findstr /r /c:":%PORT% " | findstr /i "LISTENING" >nul
+if errorlevel 1 goto :portready
+set /a PORT=%PORT%+1
+if %PORT% gtr 8020 goto :portready
+goto :pickport
+:portready
+set "URL=http://127.0.0.1:%PORT%"
+
+echo.
+echo [3/3] Starting CHAINTRACE on %URL%
+if defined FIRSTKEY (
+  echo.
+  echo   A random owner password was created on this computer:
+  echo     Owner id : %CHAINTRACE_ADMIN_USER%
+  echo     Password : %CHAINTRACE_ADMIN_KEY%
+)
+if not defined FIRSTKEY echo       Owner sign-in is stored in .admin-key.txt ^(id: %CHAINTRACE_ADMIN_USER%^)
+echo.
+echo       Close the "CHAINTRACE server" window to stop CHAINTRACE.
 echo.
 
-REM --- 4. Start the server in its own window -------------------------------
-echo [4/4] Starting CHAINTRACE on %URL%
-echo        Close the "CHAINTRACE server" window to stop it.
-start "CHAINTRACE server" /d "%~dp0backend" cmd /k ".venv\Scripts\python -m uvicorn app.main:app --host 127.0.0.1 --port 8000"
+REM --- 4. run the server in its own window ---------------------------------
+start "CHAINTRACE server" /d "%~dp0backend" cmd /k ".venv\Scripts\python -m uvicorn app.main:app --host 127.0.0.1 --port %PORT%"
 
 REM --- wait until it answers, then open the browser ------------------------
 where curl >nul 2>nul
@@ -102,7 +124,8 @@ for /l %%i in (1,1,45) do (
   if not errorlevel 1 goto :ready
   ping -n 2 127.0.0.1 >nul
 )
-echo The server did not answer in time. Check the "CHAINTRACE server" window for the error.
+echo The server did not answer in %URL%.
+echo Look at the "CHAINTRACE server" window: any error is printed there.
 pause
 exit /b 1
 

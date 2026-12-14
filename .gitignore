@@ -51,3 +51,6 @@ tmp/
 # generated two-step verification secret (owner console)
 .admin-totp.txt
 .admin-session
+
+# owner-only helper: prints the 6-digit code; shipped only in the owner zip
+code.bat
